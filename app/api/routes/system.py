@@ -8,6 +8,7 @@ from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends
+from sqlalchemy import text
 
 from app.api.dependencies import get_app_settings, get_repository
 from app.config import Settings
@@ -82,6 +83,49 @@ def _probe_magnitude(base_url: str, api_key: str = "") -> dict[str, Any]:
     except Exception as exc:  # noqa: BLE001 - status must never raise
         out["error"] = f"{type(exc).__name__}: {exc}"[:240]
     return out
+
+
+@router.get("/logs/recent")
+def recent_logs(
+    limit: int = 120,
+    level: str | None = None,
+    repository: PostgresRepository = Depends(get_repository),
+) -> dict[str, Any]:
+    """全局最近日志：不选书也能看到整条流水线在干什么。"""
+
+    from app.services import run_log
+
+    rows = run_log.list_logs(repository.engine, level=level, limit=limit)
+    return {"count": len(rows), "logs": rows}
+
+
+@router.get("/pipeline/active")
+def active_pipeline(
+    repository: PostgresRepository = Depends(get_repository),
+) -> dict[str, Any]:
+    """每本书现在走到哪一步、卡在哪。页面顶部用这个显示"正在干嘛"。"""
+
+    with repository.engine.connect() as connection:
+        books = connection.execute(
+            text(
+                "select b.id, b.title, b.status, b.pipeline_note, "
+                "b.current_version, b.total_chapters, b.total_scenes, "
+                "(select j.stage from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_stage, "
+                "(select j.status from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_status, "
+                "(select j.done_items from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_done, "
+                "(select j.total_items from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_total "
+                "from books b order by b.id"
+            )
+        ).all()
+    return {"books": [dict(row._mapping) for row in books]}
 
 
 @router.get("/system/status")

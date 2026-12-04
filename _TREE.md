@@ -1,0 +1,242 @@
+# 文件全量清单（_TREE.md）
+
+> 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：205 · 总大小：14.7 MB
+
+```text
+
+[.]
+  .dockerignore                                                                 140 B
+  .env.example                                                                 2874 B
+  .gitattributes                                                                 35 B
+  .gitignore                                                                    142 B
+  AGENTS.md                                                                    4313 B
+  Dockerfile                                                                    594 B
+  LICENSE                                                                      1092 B
+  README.md                                                                   22651 B
+
+[app]
+  app/__init__.py                                                                 0 B
+  app/api/__init__.py                                                             0 B
+  app/api/dependencies.py                                                      2382 B
+  app/api/routes/__init__.py                                                      0 B
+  app/api/routes/assemble.py                                                   5178 B
+  app/api/routes/books.py                                                     15187 B
+  app/api/routes/direct_query.py                                               2484 B
+  app/api/routes/distillation.py                                               4085 B
+  app/api/routes/health.py                                                     2246 B
+  app/api/routes/intimacy.py                                                   3753 B
+  app/api/routes/multi_search.py                                               4765 B
+  app/api/routes/observe.py                                                    8856 B
+  app/api/routes/search.py                                                     4119 B
+  app/api/routes/system.py                                                     7473 B
+  app/api/routes/technique_cards.py                                            1770 B
+  app/api/search_stream.py                                                     1370 B
+  app/clients/__init__.py                                                         0 B
+  app/clients/llm_client.py                                                   16041 B
+  app/clients/ollama_client.py                                                 4590 B
+  app/clients/rerank_client.py                                                 6743 B
+  app/config.py                                                                7312 B
+  app/data/tag_vocab/v1.json                                                   5710 B
+  app/db/__init__.py                                                              0 B
+  app/db/distillation_repo.py                                                  6179 B
+  app/db/intimacy_repo.py                                                      6410 B
+  app/db/migrate.py                                                            1162 B
+  app/db/models.py                                                            11770 B
+  app/db/postgres.py                                                          46515 B
+  app/db/qdrant.py                                                             7989 B
+  app/db/technique_repo.py                                                     8482 B
+  app/logging_config.py                                                        1686 B
+  app/main.py                                                                  3987 B
+  app/mcp_guide.py                                                             4038 B
+  app/mcp_server.py                                                           12809 B
+  app/prompts/annotation/v1.py                                                 2198 B
+  app/prompts/assembly/__init__.py                                              269 B
+  app/prompts/assembly/v1.py                                                   3432 B
+  app/prompts/intimacy/__init__.py                                               78 B
+  app/prompts/intimacy/v1.py                                                   6734 B
+  app/prompts/query_parsing/v1.py                                               413 B
+  app/prompts/reference_evaluation/v1.py                                       2107 B
+  app/prompts/rerank/__init__.py                                                 68 B
+  app/prompts/rerank/v1.py                                                      679 B
+  app/prompts/scene_quality/__init__.py                                          55 B
+  app/prompts/scene_quality/v1.py                                              1806 B
+  app/prompts/scene_splitting/v1.py                                            1329 B
+  app/prompts/style_signature/__init__.py                                       228 B
+  app/prompts/style_signature/v1.py                                            1687 B
+  app/services/__init__.py                                                        0 B
+  app/services/annotator.py                                                    6021 B
+  app/services/assembler.py                                                    9909 B
+  app/services/distiller.py                                                   25845 B
+  app/services/embedder.py                                                     3999 B
+  app/services/fusion.py                                                       1285 B
+  app/services/index_worker.py                                                10864 B
+  app/services/indexer.py                                                     23155 B
+  app/services/intimacy_research.py                                           13931 B
+  app/services/llm_splitter.py                                                10646 B
+  app/services/multi_search.py                                                15569 B
+  app/services/pipeline.py                                                    11736 B
+  app/services/query_parser.py                                                 9590 B
+  app/services/reference_evaluator.py                                          8419 B
+  app/services/request_planner.py                                              2655 B
+  app/services/retriever.py                                                   10270 B
+  app/services/run_log.py                                                      3684 B
+  app/services/scene_quality.py                                                9969 B
+  app/services/schema.py                                                       2785 B
+  app/services/sparse.py                                                       1885 B
+  app/services/splitter.py                                                     2544 B
+  app/services/style_fingerprint.py                                           10585 B
+  app/services/style_signature.py                                              4601 B
+  app/services/tagger.py                                                       3842 B
+  app/services/writing_reference.py                                            8229 B
+  app/utils/__init__.py                                                           0 B
+  app/utils/epub.py                                                            6618 B
+  app/utils/errors.py                                                           372 B
+  app/utils/text.py                                                            6963 B
+  app/utils/text_encoding.py                                                   3673 B
+
+[.]
+  compose.yaml                                                                 2609 B
+
+[dashboard]
+  dashboard/cards.html                                                         7858 B
+  dashboard/distill.html                                                      12467 B
+  dashboard/index.html                                                        90209 B
+
+[data]
+  data/books/.gitkeep                                                             2 B
+  data/books/ma-zhitu.txt                                                     34675 B
+  data/books/uploads/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.txt   477482 B
+  data/books/uploads/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.txt   146122 B
+  data/books/马之途.txt                                                          34675 B
+  data/converted/.gitkeep                                                         2 B
+  data/converted/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.epub-v1.txt   468672 B
+  data/converted/656b479b7745834b2945d4fbf23adb23d7ca05b974774d60b6a587c698ed0b40.epub-v1.txt    34150 B
+  data/converted/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.epub-v1.txt   146117 B
+
+[.]
+  deploy.sh                                                                     354 B
+
+[docs]
+  docs/README.md                                                               1906 B
+  docs/distillation.md                                                         5057 B
+  docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
+  docs/prd/novel-rag-prd-v0.9.md                                              40336 B
+  docs/prd/v3-adult-intimacy-engine.md                                         8523 B
+
+[migrations]
+  migrations/001_init.sql                                                      6320 B
+  migrations/002_tag_vocab_aliases.sql                                         1151 B
+  migrations/003_reference_evaluation.sql                                      2580 B
+  migrations/004_query_parsing_cache.sql                                        302 B
+  migrations/005_scene_split_cache.sql                                          262 B
+  migrations/006_scene_quality_screen.sql                                      1307 B
+  migrations/007_index_job_queue.sql                                           1131 B
+  migrations/008_book_distillation.sql                                         1104 B
+  migrations/009_technique_cards.sql                                           1938 B
+  migrations/010_intimacy_research.sql                                         4745 B
+  migrations/011_auto_pipeline.sql                                              429 B
+  migrations/012_run_logs.sql                                                   750 B
+
+[.]
+  pyproject.toml                                                               1145 B
+
+[reports]
+  reports/archive/retrieval-baseline-ma-zhitu-2026-09-29.md                    2007 B
+  reports/meta-route-diagnosis-2026-11-13.md                                   8505 B
+  reports/meta-vector-rebuild-2026-11-16.md                                    2976 B
+  reports/retrieval-baseline-multi-book-2026-11-13.md                         11238 B
+
+[scripts]
+  scripts/export_public_fixture.py                                             8696 B
+  scripts/rebuild_meta_vectors.py                                              7699 B
+  scripts/restore_public_postgres.py                                           2235 B
+  scripts/restore_public_qdrant.py                                             2709 B
+  scripts/seed_technique_cards.py                                             21415 B
+
+[skills]
+  skills/novel-rag-writing/SKILL.md                                            4546 B
+
+[sql]
+  sql/01_books.sql                                                             1287 B
+  sql/02_chapters.sql                                                           578 B
+  sql/03_scenes.sql                                                            3407 B
+  sql/04_tag_vocab.sql                                                         1041 B
+  sql/05_token_map.sql                                                          316 B
+  sql/06_annotation_cache.sql                                                   473 B
+  sql/07_embedding_cache.sql                                                    384 B
+  sql/08_index_jobs.sql                                                        1353 B
+  sql/09_reference_evaluation_cache.sql                                         469 B
+  sql/10_scene_split_cache.sql                                                  262 B
+  sql/11_scene_quality_screen.sql                                              1282 B
+  sql/12_index_job_queue.sql                                                   1348 B
+  sql/fixtures/public-books/NOTICE.md                                          1002 B
+  sql/fixtures/public-books/manifest.json                                      1398 B
+  sql/fixtures/public-books/postgres.sql                                    5836844 B
+  sql/fixtures/public-books/qdrant/scenes_book_10_v3.jsonl                   343987 B
+  sql/fixtures/public-books/qdrant/scenes_book_43_v2.jsonl                  2375224 B
+  sql/fixtures/public-books/qdrant/scenes_book_44_v2.jsonl                  3922918 B
+
+[tests]
+  tests/__init__.py                                                               0 B
+  tests/conftest.py                                                             210 B
+  tests/fixtures/build_synthetic_epub.py                                       1085 B
+  tests/fixtures/build_synthetic_micro_novel.py                                2337 B
+  tests/fixtures/build_truncated_book.py                                       2334 B
+  tests/integration/__init__.py                                                   0 B
+  tests/integration/support.py                                                  553 B
+  tests/integration/test_epub_conversion.py                                    2679 B
+  tests/integration/test_index_job_queue.py                                    5245 B
+  tests/integration/test_indexer_micro_novel.py                               13197 B
+  tests/integration/test_mcp_stdio.py                                          2717 B
+  tests/integration/test_postgres_repository.py                               11290 B
+  tests/integration/test_qdrant_adapter.py                                     1825 B
+  tests/integration/test_query_cache.py                                        1384 B
+  tests/real/run_ma_zhitu.py                                                   4079 B
+  tests/real/run_meta_route_diagnosis.py                                      16417 B
+  tests/real/run_retrieval_baseline.py                                        21256 B
+  tests/unit/__init__.py                                                          0 B
+  tests/unit/api/test_assemble_api.py                                          3152 B
+  tests/unit/api/test_book_upload_api.py                                       7957 B
+  tests/unit/api/test_books_api.py                                             9294 B
+  tests/unit/api/test_database_schema_error.py                                  816 B
+  tests/unit/api/test_direct_query_api.py                                      3228 B
+  tests/unit/api/test_health_api.py                                            1647 B
+  tests/unit/api/test_multi_search_api.py                                      7263 B
+  tests/unit/api/test_observe_api.py                                           3940 B
+  tests/unit/api/test_search_api.py                                            3180 B
+  tests/unit/clients/test_llm_client.py                                        4975 B
+  tests/unit/clients/test_ollama_client.py                                     2950 B
+  tests/unit/clients/test_rerank_client.py                                     7277 B
+  tests/unit/db/test_postgres_helpers.py                                       1138 B
+  tests/unit/db/test_qdrant_adapter.py                                         1922 B
+  tests/unit/fixtures/test_truncated_book.py                                   2064 B
+  tests/unit/services/test_annotator.py                                        3744 B
+  tests/unit/services/test_assembler.py                                        4276 B
+  tests/unit/services/test_embedder.py                                         2925 B
+  tests/unit/services/test_fusion.py                                            791 B
+  tests/unit/services/test_index_worker.py                                     5638 B
+  tests/unit/services/test_indexer.py                                          7333 B
+  tests/unit/services/test_llm_splitter.py                                     8190 B
+  tests/unit/services/test_multi_search.py                                     7312 B
+  tests/unit/services/test_query_parser.py                                     4199 B
+  tests/unit/services/test_reference_evaluator.py                              6356 B
+  tests/unit/services/test_request_planner.py                                  1118 B
+  tests/unit/services/test_retriever.py                                        3942 B
+  tests/unit/services/test_scene_quality.py                                    6402 B
+  tests/unit/services/test_sparse.py                                            822 B
+  tests/unit/services/test_splitter.py                                          938 B
+  tests/unit/services/test_style_signature.py                                  1902 B
+  tests/unit/services/test_tagger.py                                           1492 B
+  tests/unit/services/test_writing_reference.py                                4216 B
+  tests/unit/test_mcp_server.py                                                1993 B
+  tests/unit/test_public_fixture.py                                            1267 B
+  tests/unit/test_rerank_config.py                                             1497 B
+  tests/unit/utils/test_epub.py                                                1744 B
+  tests/unit/utils/test_text.py                                                2500 B
+  tests/马之途.txt                                                               34675 B
+
+[.]
+  uv.lock                                                                    434845 B
+  操作面板.md                                                                      3327 B
+```
