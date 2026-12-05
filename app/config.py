@@ -76,6 +76,9 @@ class Settings(BaseSettings):
     # Local llama.cpp: thinking burns the whole max_tokens budget and returns
     # empty content. Only applied to local hosts inside the client.
     llm_disable_thinking: bool = True
+    # 后端重启/冷加载期间不要让任务直接失败：先等它 Ready
+    llm_wait_ready: bool = True
+    llm_ready_timeout_seconds: int = 240
     # 主端点（Magnitude）抖动时自动落到的备用端点（llama.cpp）
     llm_fallback_base_url: str = ""
     llm_fallback_model: str = ""
@@ -140,6 +143,10 @@ class Settings(BaseSettings):
     index_worker_enabled: bool = False
     # 一键流水线：导入 → 索引 → 蒸馏 → 亲密戏研究，后台自己往下走
     auto_pipeline_enabled: bool = True
+    # 索引模式：auto=切分/筛选/评估/标注都走大模型；rule=全部走规则，只用 Ollama 做向量化
+    index_llm_mode: str = "auto"
+    # 没有可用大模型时关掉自动蒸馏，避免每本书 ready 后反复失败
+    auto_distill_enabled: bool = False
     index_worker_poll_seconds: float = Field(default=5.0, ge=0.5, le=60)
     index_worker_heartbeat_seconds: float = Field(default=30.0, ge=5, le=300)
     index_worker_lease_seconds: int = Field(default=180, ge=30, le=3600)

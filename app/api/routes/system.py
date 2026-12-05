@@ -85,6 +85,37 @@ def _probe_magnitude(base_url: str, api_key: str = "") -> dict[str, Any]:
     return out
 
 
+AGENT_ROOT = "http://host.docker.internal:7990"
+
+
+@router.get("/system/backend/status")
+def backend_status() -> dict[str, Any]:
+    """两个底座的真实状态（由 Windows 侧模型控制台提供）。"""
+
+    try:
+        with httpx.Client(timeout=5.0) as client:
+            response = client.get(f"{AGENT_ROOT}/status")
+            response.raise_for_status()
+            return {"ok": True, **(response.json() or {})}
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"控制台不可用：{exc}"[:200]}
+
+
+@router.post("/system/backend/{name}/{action}")
+def backend_control(name: str, action: str) -> dict[str, Any]:
+    """手动启动/停止底座。name=ollama|magnitude，action=start|stop。"""
+
+    if name not in {"ollama", "magnitude"} or action not in {"start", "stop"}:
+        return {"ok": False, "error": "只支持 ollama|magnitude 的 start|stop"}
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            response = client.post(f"{AGENT_ROOT}/{name}/{action}")
+            response.raise_for_status()
+            return response.json()
+    except Exception as exc:  # noqa: BLE001
+        return {"ok": False, "error": f"控制台不可用：{exc}"[:200]}
+
+
 @router.get("/logs/recent")
 def recent_logs(
     limit: int = 120,

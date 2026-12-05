@@ -99,6 +99,35 @@ class AutoPipeline:
             except Exception:  # noqa: BLE001
                 logger.exception("auto_pipeline_advance_failed", extra={"book_id": book_id})
 
+    def _llm_can_serve(self) -> bool:
+        """千问底座能不能真的完成一次请求（1 token 探针）。
+
+        有些时候 /health 是 200，但模型实例正在被释放，真正请求会 409。
+        阶段开跑前先探一次，避免让一本书白跑到一半再失败。
+        """
+
+        try:
+            import httpx
+            import json as _json
+
+            base = self.settings.llm_base_url.rstrip("/")
+            key = self.settings.llm_api_key.get_secret_value() if self.settings.llm_api_key else ""
+            body = {
+                "model": self.settings.llm_model,
+                "messages": [{"role": "user", "content": "hi"}],
+                "max_tokens": 1,
+                "stream": False,
+            }
+            with httpx.Client(timeout=90.0) as client:
+                response = client.post(
+                    f"{base}/chat/completions",
+                    json=body,
+                    headers={"Authorization": f"Bearer {key}"},
+                )
+                return response.status_code == 200
+        except Exception:  # noqa: BLE001
+            return False
+
     def _advance(self, book_id: int, status: str, version: int, title: str) -> None:
         if status == "failed":
             # 失败自动重排，但最多三次，避免死循环烧模型
@@ -122,10 +151,21 @@ class AutoPipeline:
             return
 
         if status in INDEX_STATUSES or status in {"pending", "converting"}:
+            if str(getattr(self.settings, "index_llm_mode", "auto")).lower() != "rule":
+                if not self._llm_can_serve():
+                    self._note(
+                        book_id,
+                        "千问底座无法完成请求（模型过大被释放）。"
+                        "可切 INDEX_LLM_MODE=rule 先用 Ollama 跑通，或换更小的模型。",
+                    )
+                    return
             self._ensure_index_job(book_id, status)
             return
 
         if status == "ready" and version > 0:
+            if not bool(getattr(self.settings, "auto_distill_enabled", True)):
+                self._note(book_id, "索引完成；自动蒸馏已关闭（等可用的大模型）")
+                return
             latest = distillation_repo.get_latest(self.engine, book_id)
             if latest is None or latest.get("status") in {"failed", None}:
                 self._run_in_thread(book_id, self._distill, book_id, version)

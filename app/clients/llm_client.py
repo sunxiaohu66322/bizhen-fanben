@@ -4,6 +4,7 @@ import json
 import logging
 import re
 import subprocess
+import threading
 import time
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
@@ -17,6 +18,11 @@ from app.services import run_log
 from app.utils.errors import StorageError
 
 logger = logging.getLogger(__name__)
+
+# 单卡单实例：Magnitude 收到两个并发 chat 请求会直接把模型实例打死
+# （日志：model_instance_stopped → exit code 1）。
+# 全进程只允许一个请求在飞，后来的排队等。
+_GLOBAL_LLM_LOCK = threading.Lock()
 
 _JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(.*?)\s*```", re.DOTALL | re.IGNORECASE)
 _JSON_OBJECT_RE = re.compile(r"\{.*\}", re.DOTALL)
@@ -159,6 +165,35 @@ class OpenAICompatibleClient(JsonLLMClient):
             options=None,
         )
 
+    def _health_root(self) -> str:
+        base = (self.base_url or "").rstrip("/")
+        return base.split("/inference")[0].split("/v1")[0].rstrip("/")
+
+    def _wait_ready(self) -> None:
+        """后端冷启动时等它就绪，而不是立刻报错。"""
+
+        if not getattr(self.settings, "llm_wait_ready", True):
+            return
+        root = self._health_root()
+        if not root:
+            return
+        deadline = time.monotonic() + float(
+            getattr(self.settings, "llm_ready_timeout_seconds", 240)
+        )
+        logged = False
+        while time.monotonic() < deadline:
+            try:
+                if httpx.get(f"{root}/health", timeout=3.0).status_code == 200:
+                    if logged:
+                        run_log.log_event("info", "模型底座已就绪，继续执行")
+                    return
+            except Exception:  # noqa: BLE001
+                pass
+            if not logged:
+                run_log.log_event("warn", "模型底座未就绪，等待加载…", endpoint=root)
+                logged = True
+            time.sleep(5)
+
     def request_json_with_options(
         self,
         *,
@@ -166,7 +201,25 @@ class OpenAICompatibleClient(JsonLLMClient):
         user_prompt: str,
         options: LLMRequestOptions | None = None,
     ) -> dict[str, Any]:
+        # 全局串行：并发两个 chat 请求会把 Magnitude 的模型实例打死
+        acquired = _GLOBAL_LLM_LOCK.acquire(timeout=1800)
+        try:
+            return self._request_json_locked(
+                system_prompt=system_prompt, user_prompt=user_prompt, options=options,
+            )
+        finally:
+            if acquired:
+                _GLOBAL_LLM_LOCK.release()
+
+    def _request_json_locked(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        options: LLMRequestOptions | None = None,
+    ) -> dict[str, Any]:
         options = options or LLMRequestOptions()
+        self._wait_ready()
         headers = {"Content-Type": "application/json"}
         if self.api_key:
             headers["Authorization"] = f"Bearer {self.api_key}"
@@ -210,6 +263,13 @@ class OpenAICompatibleClient(JsonLLMClient):
                 response.raise_for_status()
             except httpx.HTTPStatusError as exc:
                 status_code = exc.response.status_code
+                if status_code == 409:
+                    # Magnitude 的 "model_instance_stopped"：实例被显存撑死，
+                    # 不是队列冲突。重试也不会好，直接给出可读原因。
+                    raise StorageError(
+                        "模型实例已崩溃（409）：显存不足，Magnitude 停止了该模型。"
+                        "请换用更小的量化/模型，或降低上下文。"
+                    ) from exc
                 retryable = status_code in {408, 429} or status_code >= 500
                 if not retryable or attempt >= max_retries:
                     raise StorageError(f"LLM request failed: {exc}") from exc

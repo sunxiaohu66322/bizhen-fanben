@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：205 · 总大小：14.7 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：207 · 总大小：17.5 MB
 
 ```text
 
@@ -29,14 +29,14 @@
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
-  app/api/routes/system.py                                                     7473 B
+  app/api/routes/system.py                                                     8705 B
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   16041 B
+  app/clients/llm_client.py                                                   18556 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
-  app/config.py                                                                7312 B
+  app/config.py                                                                7752 B
   app/data/tag_vocab/v1.json                                                   5710 B
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
@@ -71,11 +71,11 @@
   app/services/embedder.py                                                     3999 B
   app/services/fusion.py                                                       1285 B
   app/services/index_worker.py                                                10864 B
-  app/services/indexer.py                                                     23155 B
+  app/services/indexer.py                                                     25181 B
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                10646 B
   app/services/multi_search.py                                                15569 B
-  app/services/pipeline.py                                                    11736 B
+  app/services/pipeline.py                                                    13510 B
   app/services/query_parser.py                                                 9590 B
   app/services/reference_evaluator.py                                          8419 B
   app/services/request_planner.py                                              2655 B
@@ -101,18 +101,20 @@
 [dashboard]
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      12467 B
-  dashboard/index.html                                                        90209 B
+  dashboard/index.html                                                        92372 B
 
 [data]
   data/books/.gitkeep                                                             2 B
   data/books/ma-zhitu.txt                                                     34675 B
   data/books/uploads/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.txt   477482 B
   data/books/uploads/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.txt   146122 B
+  data/books/uploads/b497ca75de790ee9420e87516221642e160d562eaf4c87c930c11eb8f41c2497.txt  1508599 B
   data/books/马之途.txt                                                          34675 B
   data/converted/.gitkeep                                                         2 B
   data/converted/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.epub-v1.txt   468672 B
   data/converted/656b479b7745834b2945d4fbf23adb23d7ca05b974774d60b6a587c698ed0b40.epub-v1.txt    34150 B
   data/converted/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.epub-v1.txt   146117 B
+  data/converted/b497ca75de790ee9420e87516221642e160d562eaf4c87c930c11eb8f41c2497.epub-v1.txt  1495559 B
 
 [.]
   deploy.sh                                                                     354 B

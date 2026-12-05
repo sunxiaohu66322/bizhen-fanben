@@ -58,7 +58,18 @@
 </head>
 <body>
 <header><div class="head"><div class="mark">笔</div><div><div class="brand">笔阵 · 范本观察台</div><div class="subtitle">导入 → 索引 → 蒸馏 → 研究，按顺序走</div></div><div class="selectors"><label class="field">书籍<select id="book"></select></label><label class="field">索引版本<select id="version"></select></label></div></div>
-<div id="sysbar" class="sysbar" role="status" aria-live="polite"><span class="chip"><span class="dot"></span>正在读取模型状态…</span></div></header>
+<div id="sysbar" class="sysbar" role="status" aria-live="polite"><span class="chip"><span class="dot"></span>正在读取模型状态…</span></div>
+<div style="padding:6px 18px 0;font-size:12px;display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+  <span style="color:#6b665c">底座控制：</span>
+  <span id="be-ollama" style="border:1px solid var(--line);background:var(--white);padding:3px 8px;border-radius:999px">Ollama <b>…</b></span>
+  <button class="plain" type="button" data-be="ollama" data-act="start" style="font-size:12px;padding:2px 8px">启动</button>
+  <button class="plain" type="button" data-be="ollama" data-act="stop" style="font-size:12px;padding:2px 8px">停止</button>
+  <span id="be-magnitude" style="border:1px solid var(--line);background:var(--white);padding:3px 8px;border-radius:999px;margin-left:10px">Magnitude <b>…</b></span>
+  <button class="plain" type="button" data-be="magnitude" data-act="start" style="font-size:12px;padding:2px 8px">启动</button>
+  <button class="plain" type="button" data-be="magnitude" data-act="load" style="font-size:12px;padding:2px 8px">预加载模型</button>
+  <button class="plain" type="button" data-be="magnitude" data-act="stop" style="font-size:12px;padding:2px 8px">停止</button>
+  <span id="be-msg" style="color:#c98a1b"></span>
+</div></header>
 <main><nav class="nav"><button id="tab-import" class="active">① 导入书籍</button><button id="tab-observe">② 索引观察</button><a href="/distill" target="_blank" rel="noopener" style="text-decoration:none"><button type="button">③ 全书蒸馏</button></a><a href="/cards" target="_blank" rel="noopener" style="text-decoration:none"><button type="button">④ 技法卡</button></a><button id="tab-search">⑤ 检索实验</button><button id="tab-assemble">⑥ 写作参考</button></nav><div id="status" class="status" role="status"></div>
 <section id="observe" class="hidden"><h1 id="book-title">选择一本书</h1><p class="lead">查看入选场景、归档场景与索引是否一致。</p><div id="summary" class="summary"></div><div class="work"><section class="panel"><div class="panel-head"><h2>场景目录</h2><select id="filter" aria-label="筛选场景"><option value="">全部</option><option value="selected">入选</option><option value="archived">归档</option><option value="discarded">剔除</option><option value="evaluation_failed">评估失败</option></select></div><div id="scene-list" class="scene-list"></div><div class="controls"><button id="prev">上一页</button><span id="page" class="small"></span><button id="next">下一页</button></div></section><section class="panel"><div class="panel-head"><h2 id="scene-title">选择一个场景</h2><span id="scene-position" class="small"></span></div><div id="scene-detail" class="small">左侧选定场景后，在这里阅读原文及标注。</div></section><aside class="panel"><div class="side-block"><h3>标签分布</h3><div id="tags" class="tally"></div></div><div class="side-block"><h3>相近场景</h3><div id="similar" class="tally small">选择入选场景后显示</div></div><div class="side-block"><h3>版本对照</h3><div id="compare" class="small">选择另一版本后显示</div></div><div class="side-block"><h3>最近索引阶段</h3><div id="jobs" class="tally small"></div></div></aside></div><div class="plot"><div class="plot-head"><div><h2>向量星图</h2><div class="small">同一书籍、同一版本内的二维投影；坐标不可跨版本比较</div></div><select id="vector"><option value="text-dense">原文向量</option><option value="meta-dense">风格向量</option><option value="summary-dense">摘要向量</option></select></div><svg id="sky" viewBox="0 0 900 300" role="img" aria-label="场景向量二维投影"></svg><div id="plot-note" class="small"></div></div></section>
 <section id="search" class="hidden"><h1>检索实验</h1><p class="lead">沿着查询解析、四路召回、书内融合到跨书聚合，查看每一步的结果。</p><div class="search-scope"><label>检索范围<select id="search-mode"><option value="single">当前书籍</option><option value="multi">多书聚合</option></select></label><div id="book-picker" class="book-picker hidden" aria-label="参与聚合的书籍"></div></div><form id="search-form" class="search-form"><textarea id="query" maxlength="2000" placeholder="例如：找一段通过对话逐步揭露真相、结尾有反转的场景" required></textarea><button id="search-submit" class="primary" type="submit">检索范本</button></form><div id="search-progress" class="search-progress hidden" aria-live="polite"><div class="progress-head"><strong id="progress-current">准备检索</strong><span id="progress-meta" class="small"></span></div><div id="progress-rail" class="progress-rail" aria-label="检索阶段"></div><section id="progress-detail" class="progress-detail hidden" aria-live="polite"><div class="progress-detail-head"><h3 id="progress-detail-title"></h3><span id="progress-detail-time" class="small"></span></div><div id="progress-detail-body"></div></section><div id="live-books" class="live-books"></div><details id="progress-log" class="progress-log"><summary>查看详细事件（<span id="progress-count">0</span>）</summary><div id="progress-steps" class="progress-steps"></div></details></div><div id="query-note" class="query-note">结果只来自当前选定的书籍与版本。</div><div id="result-detail" class="result-detail hidden"></div><div id="routes" class="routes"></div><div id="multi-results" class="hidden"></div></section>
@@ -265,8 +276,26 @@ async function loadRunLog(){
     box.scrollTop=box.scrollHeight;
   }catch(e){box.textContent='日志读取失败：'+e.message}
 }
-async function loadActive(){
-  const box=$('active-strip');if(!box)return;
+async function loadBackends(){
+  try{
+    const s=await (await fetch('http://127.0.0.1:7990/status')).json();
+    const paint=(id,on,extra)=>{const el=$(id);if(!el)return;el.innerHTML='<b style="color:'+(on?'#2e7d4f':'#c0392b')+'">'+(on?'运行中':'未运行')+'</b>'+(extra||'')};
+    paint('be-ollama',s.ollama);
+    paint('be-magnitude',s.magnitude,s.magnitude_ready?'（就绪）':(s.magnitude?'（加载中或无响应）':''));
+  }catch(e){}
+}
+document.querySelectorAll('button[data-be]').forEach(btn=>{
+  btn.onclick=async()=>{
+    const be=btn.dataset.be,act=btn.dataset.act;
+    $('be-msg').textContent=`正在${act==='start'?'启动':'停止'} ${be}…`;
+    try{
+      const r=await (await fetch(`http://127.0.0.1:7990/${be}/${act}`,{method:'POST'})).json();
+      $('be-msg').textContent=r.message||r.error||'';
+      setTimeout(loadBackends,1500);
+    }catch(e){ $('be-msg').textContent='操作失败：'+e.message }
+  };
+});
+async function loadActive(){  const box=$('active-strip');if(!box)return;
   try{
     const d=await get('/pipeline/active');
     if(!d.books.length){box.textContent='尚无书籍。上传一本开始。';return}
@@ -297,6 +326,7 @@ async function loadSystemStatus(){
 loadSystemStatus();setInterval(loadSystemStatus,15000);
 loadRunLog();setInterval(loadRunLog,5000);
 loadActive();setInterval(loadActive,5000);
+loadBackends();setInterval(loadBackends,6000);
 const logRefreshBtn=$('log-refresh');if(logRefreshBtn)logRefreshBtn.onclick=loadRunLog;
 loadBooks();
 </script>
