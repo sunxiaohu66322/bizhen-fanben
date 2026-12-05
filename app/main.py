@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -38,6 +40,13 @@ async def lifespan(_: FastAPI):
     from app.services import run_log
 
     run_log.bind_engine(repository.engine)
+    # 长篇分析：进程异常退出后，未完成的批次不得被当成成功
+    try:
+        from app.db.longform_repo import LongformRepo
+
+        LongformRepo(repository.engine).recover_running()
+    except Exception:  # noqa: BLE001 - 表还没迁移时不能拖垮启动
+        logging.getLogger(__name__).warning("longform_recover_skipped", exc_info=True)
     if settings.index_worker_enabled:
         worker = build_index_worker(repository, settings=settings)
         worker.start()

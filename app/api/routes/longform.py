@@ -224,9 +224,17 @@ def resume_run(
     run = repo.get_run(run_id)
     if run is None:
         raise HTTPException(404, "run not found")
+    recovered = repo.reset_running(run_id)
+    with repository.engine.begin() as connection:
+        connection.execute(
+            text("update longform_summaries set status = 'pending', updated_at = now() "
+                 "where run_id = :id and status = 'running'"),
+            {"id": run_id},
+        )
     repo.set_status(run_id, "running", stage=run.get("stage") or "map")
     _start_thread(run_id, repository.engine, settings)
-    return {"run_id": run_id, "status": "running", "running": lf_pipeline.is_running(run_id)}
+    return {"run_id": run_id, "status": "running", "recovered": recovered,
+            "running": lf_pipeline.is_running(run_id)}
 
 
 @router.post("/longform/runs/{run_id}/cancel")

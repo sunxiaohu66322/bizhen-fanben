@@ -170,6 +170,19 @@ class LongformRepo:
                      "updated_at = now() where status = 'running'")
             )
 
+    def reset_running(self, run_id: int) -> int:
+        """线程已死但状态还停在 running 的批次，重新排队。"""
+
+        with self.engine.begin() as connection:
+            rows = connection.execute(
+                text(
+                    "update longform_batches set status = 'pending', updated_at = now() "
+                    "where run_id = :id and status = 'running' returning id"
+                ),
+                {"id": run_id},
+            ).scalars().all()
+        return len(rows)
+
     # ----------------------------------------------------------- batches
     def replace_batches(self, run_id: int, drafts: Sequence[Any], *,
                         prompt_version: str, model_fingerprint: str,

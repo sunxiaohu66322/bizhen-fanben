@@ -26,7 +26,7 @@
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
-  app/api/routes/longform.py                                                  17179 B
+  app/api/routes/longform.py                                                  17526 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
@@ -41,14 +41,14 @@
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
   app/db/intimacy_repo.py                                                      6410 B
-  app/db/longform_repo.py                                                     18923 B
+  app/db/longform_repo.py                                                     19437 B
   app/db/migrate.py                                                            1162 B
   app/db/models.py                                                            11770 B
   app/db/postgres.py                                                          46938 B
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  4333 B
+  app/main.py                                                                  4720 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
