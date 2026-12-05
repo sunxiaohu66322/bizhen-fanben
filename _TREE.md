@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：195 · 总大小：13.4 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：201 · 总大小：13.4 MB
 
 ```text
 
@@ -54,6 +54,8 @@
   app/prompts/assembly/v1.py                                                   3432 B
   app/prompts/intimacy/__init__.py                                               78 B
   app/prompts/intimacy/v1.py                                                   6734 B
+  app/prompts/longform/__init__.py                                               53 B
+  app/prompts/longform/v1.py                                                   9232 B
   app/prompts/query_parsing/v1.py                                               413 B
   app/prompts/reference_evaluation/v1.py                                       2107 B
   app/prompts/rerank/__init__.py                                                 68 B
@@ -73,6 +75,9 @@
   app/services/indexer.py                                                     25181 B
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                10646 B
+  app/services/longform/__init__.py                                               0 B
+  app/services/longform/splitter.py                                            8136 B
+  app/services/longform/tokens.py                                              7942 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    13510 B
   app/services/query_parser.py                                                 9590 B
@@ -125,6 +130,7 @@
   migrations/010_intimacy_research.sql                                         4745 B
   migrations/011_auto_pipeline.sql                                              429 B
   migrations/012_run_logs.sql                                                   750 B
+  migrations/013_longform_analysis.sql                                         4394 B
 
 [.]
   pyproject.toml                                                               1145 B
