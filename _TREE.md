@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：201 · 总大小：13.4 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：209 · 总大小：13.6 MB
 
 ```text
 
@@ -26,6 +26,7 @@
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
+  app/api/routes/longform.py                                                  17145 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
@@ -36,17 +37,18 @@
   app/clients/llm_client.py                                                   18556 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
-  app/config.py                                                                7752 B
+  app/config.py                                                                8104 B
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
   app/db/intimacy_repo.py                                                      6410 B
+  app/db/longform_repo.py                                                     18923 B
   app/db/migrate.py                                                            1162 B
   app/db/models.py                                                            11770 B
   app/db/postgres.py                                                          46938 B
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  3987 B
+  app/main.py                                                                  4333 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -68,7 +70,7 @@
   app/services/__init__.py                                                        0 B
   app/services/annotator.py                                                    6021 B
   app/services/assembler.py                                                    9909 B
-  app/services/distiller.py                                                   25845 B
+  app/services/distiller.py                                                   26482 B
   app/services/embedder.py                                                     3999 B
   app/services/fusion.py                                                       1285 B
   app/services/index_worker.py                                                10864 B
@@ -76,10 +78,13 @@
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                10646 B
   app/services/longform/__init__.py                                               0 B
+  app/services/longform/export.py                                             16022 B
+  app/services/longform/pipeline.py                                           30114 B
+  app/services/longform/schema.py                                             10373 B
   app/services/longform/splitter.py                                            8136 B
   app/services/longform/tokens.py                                              7942 B
   app/services/multi_search.py                                                15569 B
-  app/services/pipeline.py                                                    13510 B
+  app/services/pipeline.py                                                    14369 B
   app/services/query_parser.py                                                 9590 B
   app/services/reference_evaluator.py                                          8419 B
   app/services/request_planner.py                                              2655 B
@@ -100,12 +105,13 @@
   app/utils/text_encoding.py                                                   3673 B
 
 [.]
-  compose.yaml                                                                 2609 B
+  compose.yaml                                                                 2688 B
 
 [dashboard]
   dashboard/cards.html                                                         7858 B
-  dashboard/distill.html                                                      12467 B
-  dashboard/index.html                                                        92341 B
+  dashboard/distill.html                                                      14869 B
+  dashboard/index.html                                                        92180 B
+  dashboard/longform.html                                                     15753 B
 
 [.]
   deploy.sh                                                                     354 B
@@ -113,6 +119,7 @@
 [docs]
   docs/README.md                                                               1906 B
   docs/distillation.md                                                         5057 B
+  docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B
   docs/prd/v3-adult-intimacy-engine.md                                         8523 B
@@ -143,6 +150,7 @@
 
 [scripts]
   scripts/export_public_fixture.py                                             8696 B
+  scripts/longform_probe.py                                                   10801 B
   scripts/rebuild_meta_vectors.py                                              7699 B
   scripts/restore_public_postgres.py                                           2235 B
   scripts/restore_public_qdrant.py                                             2709 B

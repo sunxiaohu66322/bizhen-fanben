@@ -139,6 +139,16 @@ class Settings(BaseSettings):
     distill_llm_model: str = ""
     distill_llm_api_key: SecretStr = SecretStr("")
 
+    # 长篇文学分析（longform）：真实 Token 预算 + 递归汇总
+    longan_max_input_tokens: int = Field(default=4096, ge=512, le=200000)
+    longan_max_output_tokens: int = Field(default=2000, ge=256, le=32000)
+    longan_safety_margin: float = Field(default=0.15, ge=0.0, le=0.4)
+    longan_temperature: float = Field(default=0.25, ge=0.0, le=1.5)
+    longan_max_attempts: int = Field(default=2, ge=1, le=5)
+    longan_llm_base_url: str = ""
+    longan_llm_model: str = ""
+    longan_llm_api_key: SecretStr = SecretStr("")
+
     # In-process index worker (PostgreSQL-backed queue; no middleware)
     index_worker_enabled: bool = False
     # 一键流水线：导入 → 索引 → 蒸馏 → 亲密戏研究，后台自己往下走

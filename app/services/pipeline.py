@@ -48,6 +48,7 @@ class AutoPipeline:
     def start(self) -> None:
         if self._thread is not None and self._thread.is_alive():
             return
+        self._fail_orphan_distillations()
         self._stop.clear()
         self._thread = threading.Thread(
             target=self._loop, name="auto-pipeline", daemon=True,
@@ -59,6 +60,25 @@ class AutoPipeline:
         self._stop.set()
         if self._thread is not None:
             self._thread.join(timeout=timeout)
+
+    def _fail_orphan_distillations(self) -> None:
+        """容器重启后，正在跑的蒸馏线程已经消失，行还停在 running。
+
+        不处理的话页面永远显示"蒸馏中"，而流水线也不会重跑。启动时标失败，
+        让流水线按正常路径重来。
+        """
+
+        try:
+            with self.engine.begin() as connection:
+                connection.execute(
+                    text(
+                        "update book_distillations set status = 'failed', "
+                        "error_message = coalesce(error_message, 'interrupted by restart') "
+                        "where status in ('running', 'pending')"
+                    )
+                )
+        except Exception:  # noqa: BLE001
+            logger.warning("orphan_distillation_cleanup_failed")
 
     def _loop(self) -> None:
         while not self._stop.wait(POLL_SECONDS):

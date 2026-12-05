@@ -15,6 +15,7 @@ from app.api.routes import (
     distillation,
     health,
     intimacy,
+    longform,
     multi_search,
     observe,
     search,
@@ -71,6 +72,7 @@ app.include_router(observe.router, prefix=settings.api_prefix)
 app.include_router(distillation.router, prefix=settings.api_prefix)
 app.include_router(technique_cards.router, prefix=settings.api_prefix)
 app.include_router(intimacy.router, prefix=settings.api_prefix)
+app.include_router(longform.router, prefix=settings.api_prefix)
 app.include_router(system.router, prefix=settings.api_prefix)
 
 
@@ -99,6 +101,14 @@ def distill_page() -> FileResponse:
 def cards_page() -> FileResponse:
     return FileResponse(
         Path(__file__).resolve().parents[1] / "dashboard" / "cards.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
+@app.get("/longform", include_in_schema=False)
+def longform_page() -> FileResponse:
+    return FileResponse(
+        Path(__file__).resolve().parents[1] / "dashboard" / "longform.html",
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 
