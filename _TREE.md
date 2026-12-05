@@ -100,7 +100,7 @@
 [dashboard]
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      12467 B
-  dashboard/index.html                                                        92206 B
+  dashboard/index.html                                                        92341 B
 
 [.]
   deploy.sh                                                                     354 B

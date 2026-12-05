@@ -279,7 +279,7 @@ async function loadBackends(){
   try{
     const s=await (await fetch('http://127.0.0.1:7990/status')).json();
     const paint=(id,on,extra)=>{const el=$(id);if(!el)return;el.innerHTML='<b style="color:'+(on?'#2e7d4f':'#c0392b')+'">'+(on?'运行中':'未运行')+'</b>'+(extra||'')};
-    paint('be-ollama',s.ollama);
+    paint('be-ollama',s.ollama,s.ollama_ready?'（就绪）':(s.ollama?'（端口在，接口无响应）':''));
     paint('be-llama',s.llama,s.llama_ready?'（就绪）':(s.llama?'（加载中或无响应）':''));
   }catch(e){}
 }
@@ -290,7 +290,7 @@ document.querySelectorAll('button[data-be]').forEach(btn=>{
     try{
       const r=await (await fetch(`http://127.0.0.1:7990/${be}/${act}`,{method:'POST'})).json();
       $('be-msg').textContent=r.message||r.error||'';
-      setTimeout(loadBackends,1500);
+      for(let i=0;i<12;i++){await new Promise(z=>setTimeout(z,1500));await loadBackends();}
     }catch(e){ $('be-msg').textContent='操作失败：'+e.message }
   };
 });
