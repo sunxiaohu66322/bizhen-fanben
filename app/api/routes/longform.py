@@ -98,12 +98,13 @@ def longform_model(settings: Settings = Depends(get_app_settings)) -> dict[str, 
     )
     counter = TokenCounter(settings.llm_base_url)
     sample = "统计口径校验：这一段中文用来确认 /tokenize 可用。"
+    sample_tokens = counter.count(sample)
     return {
         "runtime": runtime,
         "budget": budget,
         "fingerprint": model_fingerprint(summary),
         "tokenizer": counter.info(),
-        "token_sample": {"text": sample, "tokens": counter.count(sample)},
+        "token_sample": {"text": sample, "tokens": sample_tokens},
         "configured": {
             "llm_base_url": settings.llm_base_url,
             "llm_model": settings.llm_model,

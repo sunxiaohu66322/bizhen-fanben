@@ -300,8 +300,8 @@ class LongformPipeline:
         )
         prompt_tokens = self.counter.count(prompts.v1.MAP_SYSTEM) + self.counter.count(user)
         max_out = int(budget.get("output_reserve") or 2000)
-        safe_total = int(budget.get("safe_total") or 0)
-        if safe_total and prompt_tokens + max_out > safe_total:
+        prompt_limit = int(budget.get("max_prompt") or 0)
+        if prompt_limit and prompt_tokens > prompt_limit:
             self._shrink_batch(run_id, batch, budget, reason="pre_call_budget")
             return
 

@@ -46,7 +46,7 @@ class TokenCounter:
         self,
         base_url: str,
         *,
-        timeout: float = 15.0,
+        timeout: float = 45.0,
         prefer_remote: bool = True,
     ) -> None:
         self.root = llama_root(base_url)

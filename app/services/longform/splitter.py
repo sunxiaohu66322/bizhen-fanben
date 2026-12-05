@@ -101,6 +101,7 @@ def split_chapter_to_batches(
     """把单个超预算章节按段落装进多个批次。"""
 
     header = f"# 第{span.chapter_index}章 {span.title}（行 {span.start_line}-{span.end_line}）\n\n"
+    budget = max(200, int(budget * 0.96))  # 段间分隔符也会消耗 Token
     lines = span.text.split("\n")
     paragraphs = _paragraph_spans(lines, span.start_line)
 
@@ -171,6 +172,8 @@ def build_batches(
 
     if not spans:
         return []
+    budget = body_budget
+    body_budget = max(200, int(body_budget * 0.96))  # 段间分隔符也会消耗 Token
     batches: list[BatchDraft] = []
     pack: list[ChapterSpan] = []
     pack_tokens = 0
@@ -217,13 +220,16 @@ def build_batches(
 
     # 尾部过小的批次与前一批合并，避免用一次模型调用读几百字。
     if len(batches) >= 2 and batches[-1].token_count < min_tokens:
-        tail = batches.pop()
-        previous = batches[-1]
-        previous.text = previous.text + "\n\n" + tail.text
-        previous.chapter_end = tail.chapter_end
-        previous.end_line = tail.end_line
-        previous.token_count = counter.count(previous.text)
-        previous.char_count = sum(1 for char in previous.text if not char.isspace())
+        tail = batches[-1]
+        previous = batches[-2]
+        merged = previous.text + "\n\n" + tail.text
+        if counter.count(merged) <= budget:
+            batches.pop()
+            previous.text = merged
+            previous.chapter_end = tail.chapter_end
+            previous.end_line = tail.end_line
+            previous.token_count = counter.count(merged)
+            previous.char_count = sum(1 for char in merged if not char.isspace())
 
     for index, batch in enumerate(batches):
         batch.batch_index = index

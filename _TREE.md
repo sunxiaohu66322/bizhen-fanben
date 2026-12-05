@@ -26,7 +26,7 @@
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
-  app/api/routes/longform.py                                                  17145 B
+  app/api/routes/longform.py                                                  17179 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
@@ -79,9 +79,9 @@
   app/services/llm_splitter.py                                                10646 B
   app/services/longform/__init__.py                                               0 B
   app/services/longform/export.py                                             16022 B
-  app/services/longform/pipeline.py                                           30114 B
+  app/services/longform/pipeline.py                                           30110 B
   app/services/longform/schema.py                                             10373 B
-  app/services/longform/splitter.py                                            8136 B
+  app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              7942 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14369 B
@@ -105,7 +105,7 @@
   app/utils/text_encoding.py                                                   3673 B
 
 [.]
-  compose.yaml                                                                 2688 B
+  compose.yaml                                                                 2687 B
 
 [dashboard]
   dashboard/cards.html                                                         7858 B

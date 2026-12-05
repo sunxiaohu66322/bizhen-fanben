@@ -56,7 +56,8 @@ services:
              python -m app.db.migrate migrations/004_query_parsing_cache.sql &&
              python -m app.db.migrate migrations/005_scene_split_cache.sql &&
              python -m app.db.migrate migrations/006_scene_quality_screen.sql &&
-             python -m app.db.migrate migrations/007_index_job_queue.sql &&\n             python -m app.db.migrate migrations/013_longform_analysis.sql"
+             python -m app.db.migrate migrations/007_index_job_queue.sql &&
+             python -m app.db.migrate migrations/013_longform_analysis.sql"
 
   app:
     build: .

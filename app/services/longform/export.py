@@ -97,7 +97,7 @@ def build_style_analysis(
         word_count=int(((run.get("stats") or {}).get("word_count") or 0)) or book.get("char_count") or 0,
         report=digest,
     )
-    raw = _call(llm, system=prompts.v1.STYLE_SYSTEM, user=user, max_tokens=2000)
+    raw = _call(llm, system=prompts.v1.STYLE_SYSTEM, user=user, max_tokens=1500)
     style = lf_schema.normalize_style(raw)
     if not style["features"].get("overall"):
         raise StorageError("模型没有返回可用的文风分析")
@@ -167,7 +167,7 @@ def build_method_assets(
     llm: JsonLLMClient,
     report: dict[str, Any],
     analysis_id: str,
-    per_call: int = 3,
+    per_call: int = 4,
 ) -> list[dict[str, Any]]:
     dimensions = prompts.v1.METHOD_DIMENSIONS
     digest = json.dumps(_report_digest(report), ensure_ascii=False)
@@ -178,7 +178,7 @@ def build_method_assets(
             dimensions="、".join(chunk), report=digest,
         )
         try:
-            raw = _call(llm, system=prompts.v1.METHOD_SYSTEM, user=user, max_tokens=2000)
+            raw = _call(llm, system=prompts.v1.METHOD_SYSTEM, user=user, max_tokens=1500)
         except Exception:  # noqa: BLE001 - 单组失败不毁掉整包
             continue
         for item in lf_schema.normalize_methods(raw, allowed=dimensions):
