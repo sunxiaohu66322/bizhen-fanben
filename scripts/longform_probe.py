@@ -80,7 +80,7 @@ def build_text(target_tokens: int, counter: TokenCounter) -> str:
 
 
 def run_tier(tier: int, counter: TokenCounter, client: httpx.Client,
-             system: str, budget: dict, model: str) -> dict:
+             system: str, budget: dict, model: str, chat_url: str) -> dict:
     result: dict = {"tier": tier}
     if budget["n_ctx"] and tier + budget["output_reserve"] + 220 > budget["safe_total"]:
         result.update({
@@ -105,7 +105,7 @@ def run_tier(tier: int, counter: TokenCounter, client: httpx.Client,
     }
     started = time.monotonic()
     try:
-        response = client.post("/v1/chat/completions", json=payload, timeout=1800.0)
+        response = client.post(chat_url, json=payload, timeout=1800.0)
         response.raise_for_status()
         body = response.json()
     except Exception as exc:  # noqa: BLE001
@@ -190,14 +190,16 @@ def main() -> None:
     if args.probe:
         return
 
+    base = settings.llm_base_url.rstrip("/")
+    chat_url = base + "/chat/completions" if base.endswith("/v1") else base + "/v1/chat/completions"
     results = []
-    with httpx.Client(base_url=settings.llm_base_url.rstrip("/"), timeout=1800.0) as client:
+    with httpx.Client(base_url=base, timeout=1800.0) as client:
         for tier in args.tiers:
             print(f"→ tier {tier} …", flush=True)
             results.append(run_tier(
                 tier, counter, client, "",
                 {**budget, "n_ctx": summary.get("n_ctx") or 0},
-                settings.llm_model,
+                settings.llm_model, chat_url,
             ))
             print(json.dumps(results[-1], ensure_ascii=False)[:600], flush=True)
 

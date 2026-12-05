@@ -34,7 +34,7 @@ MAP_USER_TEMPLATE = """本批范围：第 {chapter_start}—{chapter_end} 章（
  "evidence": [{{"excerpt": "原文短句，12字内", "location": "第X章，第Y行", "supports": "这条证据支持上面哪条结论"}}],
  "uncertainties": ["本批没弄清的问题，最多4条"]
 }}
-各数组上限：narrativeThemes 6、characterFunctions 8、worldRules 6、styleFindings 8、methodFindings 6、evidence 10。
+各数组上限：narrativeThemes 5、characterFunctions 6、worldRules 5、styleFindings 6、methodFindings 5、evidence 8。\n输出必须是一个完整闭合的 JSON 对象；内容多时精简措辞，不要用省略号，不要写到一半停下。
 
 正文（含章节与行号标注）：
 {body}"""
@@ -66,6 +66,8 @@ L2_USER_TEMPLATE = """本阶段覆盖第 {chapter_start}—{chapter_end} 章，�
  "contradictions": ["跨批次矛盾，没有就空数组"],
  "uncertainties": ["未核实问题"]
 }}
+各数组上限：themes 6、characters 6、rules 5、style 5、methods 6、contradictions 4、uncertainties 4。
+输出必须是一个完整闭合的 JSON 对象；写不下就精简，不要截断。
 
 各批研究结果：
 {body}"""
@@ -102,7 +104,8 @@ L3_USER_TEMPLATE = """全书共 {total_chapters} 章；本次已分析 {covered_
  "uncertainties": ["未解决问题"],
  "coverageNote": "覆盖率之外的说明：哪些章节没读、为什么"
 }}
-上限：characters 10、worldRules 8、causality 10、style 8、methods 12。
+上限：characters 8、worldRules 6、causality 8、style 6、methods 10、sideNarratives 4、background 4。
+输出必须是一个完整闭合的 JSON 对象；写不下就精简，不要截断。
 
 阶段报告：
 {body}"""

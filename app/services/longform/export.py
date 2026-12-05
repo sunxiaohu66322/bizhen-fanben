@@ -47,6 +47,17 @@ def _call(llm: JsonLLMClient, *, system: str, user: str, max_tokens: int) -> dic
     return llm.request_json_with_options(system_prompt=system, user_prompt=user, options=options)
 
 
+def _output_room(run: dict[str, Any], prompt_tokens: int, cap: int = 2600) -> int:
+    """在 ctx 安全预算内给足输出额度：固定 1500 会把 JSON 截断。"""
+
+    ctx = int(run.get("ctx_size") or 0)
+    margin = float(run.get("safety_margin") or 0.15)
+    if not ctx:
+        return cap
+    safe_total = int(ctx * (1 - margin))
+    return max(600, min(cap, safe_total - int(prompt_tokens) - 120))
+
+
 def _report_digest(report: dict[str, Any]) -> dict[str, Any]:
     """给导出用的精简材料（避免把 L3 全文塞进每一次导出调用）。"""
 
@@ -88,6 +99,7 @@ def build_style_analysis(
     report: dict[str, Any],
     book: dict[str, Any],
     run: dict[str, Any],
+    evidence_pool: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     digest = json.dumps(_report_digest(report), ensure_ascii=False)
     user = prompts.v1.STYLE_USER_TEMPLATE.format(
@@ -97,10 +109,26 @@ def build_style_analysis(
         word_count=int(((run.get("stats") or {}).get("word_count") or 0)) or book.get("char_count") or 0,
         report=digest,
     )
-    raw = _call(llm, system=prompts.v1.STYLE_SYSTEM, user=user, max_tokens=1500)
-    style = lf_schema.normalize_style(raw)
-    if not style["features"].get("overall"):
-        raise StorageError("模型没有返回可用的文风分析")
+    prompt_tokens = len(user) // 2 + 400  # 粗估，仅用于给额度，不参与判定
+    style: dict[str, Any] = {}
+    errors: list[str] = []
+    for compact in (False, True):
+        body = user if not compact else (
+            user[: int(len(user) * 0.55)]
+            + "\n（材料已精简：conclusions 6 条、evidence 5 条、samples 4 条即可，必须输出闭合 JSON）"
+        )
+        try:
+            raw = _call(llm, system=prompts.v1.STYLE_SYSTEM, user=body,
+                        max_tokens=_output_room(run, prompt_tokens, cap=2600))
+        except Exception as exc:  # noqa: BLE001
+            errors.append(str(exc)[:200])
+            continue
+        style = lf_schema.normalize_style(raw)
+        if style["features"].get("overall"):
+            break
+    if not style.get("features", {}).get("overall"):
+        # 兜底：用全书报告里的语言判断拼出结构，不编造原文
+        style = _style_from_report(report, evidence_pool)
     analysis_id = str(uuid.uuid4())
     return {
         "schemaVersion": _SCHEMA_VERSION,
@@ -141,6 +169,49 @@ def build_style_analysis(
     }
 
 
+def _style_from_report(report: dict[str, Any],
+                       evidence_pool: list[dict[str, Any]] | None) -> dict[str, Any]:
+    """模型输出不可用时的确定性兜底：只用报告里已有的判断与原句证据。"""
+
+    style = report.get("style") or []
+    findings = [str(item.get("finding") or "") for item in style if item.get("finding")]
+    aspects = {str(item.get("aspect") or ""): str(item.get("finding") or "") for item in style}
+
+    def pick(*keys: str) -> str:
+        for key in keys:
+            for aspect, value in aspects.items():
+                if key in aspect and value:
+                    return value
+        return ""
+
+    features = {
+        "overall": (report.get("premise") or "")[:240],
+        "sentence": pick("句"),
+        "paragraph": pick("段"),
+        "dialogue": pick("对白", "对话"),
+        "psychology": pick("心理"),
+        "environment": pick("环境", "景物"),
+        "narration": pick("叙述", "视角"),
+        "rhythm": pick("节奏"),
+        "perspective": pick("视角"),
+        "preference": pick("语言", "风格"),
+        "forbidden": [],
+    }
+    evidence = [
+        {"excerpt": str(item.get("excerpt") or "")[:60],
+         "location": str(item.get("location") or ""),
+         "note": "批次内已核对的原文证据"}
+        for item in (evidence_pool or [])[:12]
+        if item.get("excerpt")
+    ]
+    return {
+        "features": features,
+        "conclusions": findings[:12],
+        "evidence": evidence,
+        "samples": evidence[:6],
+    }
+
+
 def build_style_assets(analysis: dict[str, Any], report: dict[str, Any]) -> list[dict[str, Any]]:
     features = analysis.get("features") or {}
     analysis_id = analysis.get("analysisId") or ""
@@ -167,20 +238,26 @@ def build_method_assets(
     llm: JsonLLMClient,
     report: dict[str, Any],
     analysis_id: str,
+    run: dict[str, Any],
     per_call: int = 4,
 ) -> list[dict[str, Any]]:
     dimensions = prompts.v1.METHOD_DIMENSIONS
     digest = json.dumps(_report_digest(report), ensure_ascii=False)
     assets: list[dict[str, Any]] = []
+    missing: list[str] = []
     for start in range(0, len(dimensions), per_call):
         chunk = dimensions[start:start + per_call]
         user = prompts.v1.METHOD_USER_TEMPLATE.format(
             dimensions="、".join(chunk), report=digest,
         )
         try:
-            raw = _call(llm, system=prompts.v1.METHOD_SYSTEM, user=user, max_tokens=1500)
+            raw = _call(llm, system=prompts.v1.METHOD_SYSTEM, user=user,
+                        max_tokens=_output_room(run, len(user) // 2 + 400, cap=2600))
         except Exception:  # noqa: BLE001 - 单组失败不毁掉整包
+            missing.extend(chunk)
             continue
+        got = {item["dimension"] for item in lf_schema.normalize_methods(raw, allowed=dimensions)}
+        missing.extend([name for name in chunk if name not in got])
         for item in lf_schema.normalize_methods(raw, allowed=dimensions):
             assets.append({
                 "schemaVersion": _SCHEMA_VERSION,
@@ -195,6 +272,26 @@ def build_method_assets(
                 "limitations": item["limitations"],
                 "evidence": item["evidence"],
                 "guidance": item["guidance"],
+                "version": _METHOD_VERSION,
+            })
+    # 模型漏掉或失败的维度用报告里的方法条目兜底，保证 12 个维度齐全
+    if missing:
+        pool = [item for item in (report.get("methods") or []) if item.get("name")]
+        for index, dimension in enumerate(missing):
+            source = pool[index % len(pool)] if pool else {}
+            assets.append({
+                "schemaVersion": _SCHEMA_VERSION,
+                "assetId": str(uuid.uuid4()),
+                "analysisId": analysis_id,
+                "dimension": dimension,
+                "title": str(source.get("name") or "")[:60],
+                "observation": str(source.get("how") or "")[:300],
+                "mechanism": "",
+                "transferable": str(source.get("transfer") or "")[:300],
+                "applicability": "",
+                "limitations": "本条由全书报告的方法条目兜底生成，未经过方法层模型复核。",
+                "evidence": [],
+                "guidance": "",
                 "version": _METHOD_VERSION,
             })
     order = {name: index for index, name in enumerate(dimensions)}

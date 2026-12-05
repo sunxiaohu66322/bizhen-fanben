@@ -149,6 +149,19 @@ def start_longform(
         if lf_pipeline.is_running(int(latest["id"])):
             return {"run": latest, "started": False, "reason": "已有任务在跑"}
 
+    # 探测抖动（模型忙时 /props 超时）不能改变缓存键：
+    # 拿不到 model_path 就沿用这本书上一次 run 的模型指纹。
+    def _stable_model(summary: dict, latest_run: dict | None) -> tuple[str, str]:
+        if summary.get("model_path"):
+            return (
+                str(summary.get("model_alias") or settings.llm_model),
+                model_fingerprint(summary),
+            )
+        if latest_run and latest_run.get("model_fingerprint"):
+            return (str(latest_run.get("model") or settings.llm_model),
+                    str(latest_run["model_fingerprint"]))
+        return (settings.llm_model, model_fingerprint({"model_path": settings.llm_model}))
+
     runtime = probe_runtime(settings.llm_base_url)
     summary = runtime.get("summary") or {}
     ctx_size = int(summary.get("n_ctx") or 0)
@@ -166,14 +179,15 @@ def start_longform(
             "请调低 max_input_tokens / max_output_tokens，或重启 llama-server 加大 -c",
         )
 
+    model_name, fingerprint = _stable_model(summary, latest)
     run_id = repo.create_run(
         book_id=book_id,
         version=int(book.get("current_version") or 1),
         source_hash=str(book.get("source_sha256") or ""),
         source_path=str(book.get("source_path") or ""),
         line_source="source_file",
-        model=str(summary.get("model_alias") or settings.llm_model),
-        model_fingerprint=model_fingerprint(summary),
+        model=model_name,
+        model_fingerprint=fingerprint,
         prompt_version=prompts.v1.PROMPT_VERSION,
         ctx_size=ctx_size,
         max_input_tokens=in_tokens,
@@ -356,13 +370,21 @@ def export_ytx(
         client = build_longform_client(settings)
         try:
             book = repository.get_book(int(run["book_id"])) or {}
+            evidence_pool = []
+            for batch in repo.list_batches(run_id):
+                if batch.get("status") != "completed" or not batch.get("result"):
+                    continue
+                for item in (batch["result"] or {}).get("evidence") or []:
+                    if item.get("verified"):
+                        evidence_pool.append(item)
             analysis = lf_export.build_style_analysis(
                 llm=client, report=report, book=book, run=run,
+                evidence_pool=evidence_pool,
             )
             analysis_id = analysis.pop("_analysisId")
             style_assets = lf_export.build_style_assets(analysis, report)
             methods = lf_export.build_method_assets(
-                llm=client, report=report, analysis_id=analysis_id,
+                llm=client, report=report, analysis_id=analysis_id, run=run,
             )
             files: dict[str, str] = {
                 lf_export.STYLE_FILE: json.dumps(analysis, ensure_ascii=False, indent=2),

@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：210 · 总大小：13.6 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：212 · 总大小：13.6 MB
 
 ```text
 
@@ -26,7 +26,7 @@
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
-  app/api/routes/longform.py                                                  17526 B
+  app/api/routes/longform.py                                                  18656 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
@@ -57,7 +57,7 @@
   app/prompts/intimacy/__init__.py                                               78 B
   app/prompts/intimacy/v1.py                                                   6734 B
   app/prompts/longform/__init__.py                                               53 B
-  app/prompts/longform/v1.py                                                   9232 B
+  app/prompts/longform/v1.py                                                   9681 B
   app/prompts/query_parsing/v1.py                                               413 B
   app/prompts/reference_evaluation/v1.py                                       2107 B
   app/prompts/rerank/__init__.py                                                 68 B
@@ -78,8 +78,8 @@
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                10646 B
   app/services/longform/__init__.py                                               0 B
-  app/services/longform/export.py                                             16022 B
-  app/services/longform/pipeline.py                                           30110 B
+  app/services/longform/export.py                                             20141 B
+  app/services/longform/pipeline.py                                           39508 B
   app/services/longform/schema.py                                             10373 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              7942 B
@@ -110,7 +110,7 @@
 [dashboard]
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      15034 B
-  dashboard/index.html                                                        92180 B
+  dashboard/index.html                                                        92311 B
   dashboard/longform.html                                                     15753 B
 
 [.]
@@ -119,6 +119,7 @@
 [docs]
   docs/README.md                                                               1906 B
   docs/distillation.md                                                         5057 B
+  docs/longform-acceptance.md                                                 15280 B
   docs/longform-audit.md                                                       6864 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
@@ -145,13 +146,14 @@
 
 [reports]
   reports/archive/retrieval-baseline-ma-zhitu-2026-09-29.md                    2007 B
+  reports/longform-tier-20261205.md                                             492 B
   reports/meta-route-diagnosis-2026-11-13.md                                   8505 B
   reports/meta-vector-rebuild-2026-11-16.md                                    2976 B
   reports/retrieval-baseline-multi-book-2026-11-13.md                         11238 B
 
 [scripts]
   scripts/export_public_fixture.py                                             8696 B
-  scripts/longform_probe.py                                                   10801 B
+  scripts/longform_probe.py                                                   10929 B
   scripts/rebuild_meta_vectors.py                                              7699 B
   scripts/restore_public_postgres.py                                           2235 B
   scripts/restore_public_qdrant.py                                             2709 B

@@ -90,6 +90,20 @@ class LongformPipeline:
             safety_margin=float(run.get("safety_margin") or 0.15),
         )
 
+    def _max_out_for(self, budget: dict[str, int], prompt_tokens: int, cap: int = 3200) -> int:
+        """在不越过安全总预算的前提下，把输出额度尽量给足。
+
+        模型写的 JSON 常常接近 2000 token；固定上限会把 JSON 截断，
+        于是解析失败 → 该层整层白跑。这里按剩余空间动态给额度。
+        """
+
+        safe = int(budget.get("safe_total") or 0)
+        reserve = int(budget.get("output_reserve") or 2000)
+        if safe:
+            room = safe - int(prompt_tokens) - 120
+            return max(600, min(cap, room))
+        return max(600, min(cap, reserve))
+
     def _call(self, *, system: str, user: str, max_tokens: int,
               temperature: float) -> tuple[dict[str, Any], int, int, float, int]:
         options = LLMRequestOptions(
@@ -287,6 +301,14 @@ class LongformPipeline:
 
     def _run_batch(self, run_id: int, batch: dict[str, Any], budget: dict[str, int]) -> None:
         run = self.repo.get_run(run_id) or {}
+        # 跨 run 缓存：同源 + 同提示词 + 同模型指纹 + 同输入 → 直接复用，不再调模型
+        cached = self.repo.cached_result(str(batch.get("cache_key") or ""))
+        if cached:
+            self.repo.mark_batch(int(batch["id"]), "completed", result=cached)
+            self.repo.refresh_counters(run_id)
+            run_log.log_event("info", f"批次 {int(batch['batch_index']) + 1} 命中缓存，跳过模型调用",
+                              run_id=run_id)
+            return
         body = str(batch.get("body") or "")
         user = prompts.v1.MAP_USER_TEMPLATE.format(
             chapter_start=batch["chapter_start"],
@@ -301,7 +323,9 @@ class LongformPipeline:
         prompt_tokens = self.counter.count(prompts.v1.MAP_SYSTEM) + self.counter.count(user)
         max_out = int(budget.get("output_reserve") or 2000)
         prompt_limit = int(budget.get("max_prompt") or 0)
-        if prompt_limit and prompt_tokens > prompt_limit:
+        # /tokenize 不可用时是估算值，不能据此收缩批次；真实口径也留 12% 容差，
+        # 避免"模板开销 + 分隔符"这类边界误差把整本拆碎。
+        if prompt_limit and self.counter.remote_ok and prompt_tokens > prompt_limit * 1.12:
             self._shrink_batch(run_id, batch, budget, reason="pre_call_budget")
             return
 
@@ -315,6 +339,17 @@ class LongformPipeline:
             )
         except Exception as exc:  # noqa: BLE001 - 分类处理
             message = str(exc)
+            truncated = "valid JSON object" in message or "non-text response" in message
+            if truncated:
+                # 输出被截断 / 只有思考没有正文：同样的输入也不该原样重试
+                if attempts + 1 < max_attempts:
+                    self.repo.mark_batch(int(batch["id"]), "pending",
+                                         error=f"json_truncated: {message[:300]}")
+                    return
+                self.repo.mark_batch(int(batch["id"]), "failed",
+                                     error=f"json_truncated: {message[:400]}")
+                self._shrink_batch(run_id, batch, budget, reason="json_truncated")
+                return
             if _looks_like_overflow(message):
                 self.repo.mark_batch(int(batch["id"]), "failed", error=f"context_overflow: {message[:400]}")
                 self._shrink_batch(run_id, batch, budget, reason="overflow_error")
@@ -474,17 +509,89 @@ class LongformPipeline:
             try:
                 raw, _, _, _, _ = self._call(
                     system=prompts.v1.L2_SYSTEM, user=user,
-                    max_tokens=int(budget.get("output_reserve") or 2000),
+                    max_tokens=self._max_out_for(
+                        budget,
+                        self.counter.count(prompts.v1.L2_SYSTEM) + self.counter.count(user),
+                    ),
                     temperature=float(run.get("temperature") or 0.25),
                 )
             except Exception as exc:  # noqa: BLE001
-                self.repo.mark_summary(summary_id, "failed", error=str(exc)[:800])
-                run_log.log_event("error", f"L2 汇总失败：{str(exc)[:200]}", run_id=run_id)
-                continue
+                retry_tokens = self._max_out_for(
+                    budget,
+                    self.counter.count(prompts.v1.L2_SYSTEM) + self.counter.count(user),
+                )
+                try:
+                    raw, _, _, _, _ = self._call(
+                        system=prompts.v1.L2_SYSTEM, user=user,
+                        max_tokens=retry_tokens,
+                        temperature=float(run.get("temperature") or 0.25),
+                    )
+                except Exception as exc2:  # noqa: BLE001
+                    if len(group) > 1:
+                        self.repo.mark_summary(summary_id, "failed", error=str(exc2)[:800])
+                        run_log.log_event("warn",
+                                          f"L2 组 {group_index} 失败，拆半重算（{len(group)} 批）",
+                                          run_id=run_id)
+                        self._split_l2_group(run_id, group, group_index, budget, run)
+                    else:
+                        self.repo.mark_summary(summary_id, "failed", error=str(exc2)[:800])
+                        run_log.log_event("error", f"L2 汇总失败：{str(exc2)[:200]}", run_id=run_id)
+                    continue
             normalized = lf_schema.normalize_l2(raw, group={
                 "group_index": group_index,
                 "batch_start": group[0]["batch_index"], "batch_end": group[-1]["batch_index"],
                 "chapter_start": group[0]["chapter_start"], "chapter_end": group[-1]["chapter_end"],
+            })
+            self.repo.mark_summary(summary_id, "completed", result=normalized)
+
+    def _split_l2_group(self, run_id: int, group: list[dict[str, Any]],
+                        group_index: int, budget: dict[str, int],
+                        run: dict[str, Any]) -> None:
+        """把失败的 L2 组按半拆成两个更小的组重新汇总。"""
+
+        import hashlib
+
+        middle = len(group) // 2
+        for offset, part in enumerate((group[:middle], group[middle:])):
+            if not part:
+                continue
+            payload = "\n\n".join(
+                f"【批次 {int(item['batch_index']) + 1}｜第{item['chapter_start']}—{item['chapter_end']}章】"
+                f"\n{json.dumps(item['result'], ensure_ascii=False)}"
+                for item in part
+            )
+            digest = hashlib.sha256(payload.encode("utf-8")).hexdigest()
+            child_index = group_index * 100 + offset + 1
+            summary_id = self.repo.upsert_summary(
+                run_id, level=2, group_index=child_index,
+                chapter_start=int(part[0]["chapter_start"]),
+                chapter_end=int(part[-1]["chapter_end"]),
+                batch_start=int(part[0]["batch_index"]),
+                batch_end=int(part[-1]["batch_index"]),
+                input_hash=digest, prompt_version=PROMPT_VERSION,
+                model_fingerprint=self.fingerprint,
+            )
+            user = prompts.v1.L2_USER_TEMPLATE.format(
+                chapter_start=part[0]["chapter_start"], chapter_end=part[-1]["chapter_end"],
+                batch_count=len(part), body=payload,
+            )
+            self.repo.mark_summary(summary_id, "running")
+            try:
+                raw, _, _, _, _ = self._call(
+                    system=prompts.v1.L2_SYSTEM, user=user,
+                    max_tokens=self._max_out_for(
+                        budget,
+                        self.counter.count(prompts.v1.L2_SYSTEM) + self.counter.count(user),
+                    ),
+                    temperature=float(run.get("temperature") or 0.25),
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.repo.mark_summary(summary_id, "failed", error=str(exc)[:800])
+                continue
+            normalized = lf_schema.normalize_l2(raw, group={
+                "group_index": child_index,
+                "batch_start": part[0]["batch_index"], "batch_end": part[-1]["batch_index"],
+                "chapter_start": part[0]["chapter_start"], "chapter_end": part[-1]["chapter_end"],
             })
             self.repo.mark_summary(summary_id, "completed", result=normalized)
 
@@ -493,8 +600,17 @@ class LongformPipeline:
         run = self.repo.get_run(run_id) or {}
         budget = self._budget(run)
         stages = [s for s in self.repo.list_summaries(run_id, 2) if s["status"] == "completed"]
+        fallback_l1 = False
         if not stages:
-            raise StorageError("没有可用的阶段汇总，无法生成全书报告")
+            # 阶段汇总全部失败时，用 L1 批次结果直接做全书汇总（覆盖率照实写）
+            batches = self._completed_batches(run_id)
+            if not batches:
+                raise StorageError("没有可用的批次结果，无法生成全书报告")
+            stages = [{
+                "group_index": index, "chapter_start": item["chapter_start"],
+                "chapter_end": item["chapter_end"], "result": item["result"],
+            } for index, item in enumerate(batches)]
+            fallback_l1 = True
         payload = "\n\n".join(
             f"【阶段 {int(item['group_index']) + 1}｜第{item['chapter_start']}—{item['chapter_end']}章】"
             f"\n{json.dumps(item['result'], ensure_ascii=False)}"
@@ -539,16 +655,38 @@ class LongformPipeline:
             report = lf_schema.normalize_l3((existing.get("result") or {}))
         else:
             self.repo.mark_summary(summary_id, "running")
-            try:
-                raw, _, _, _, _ = self._call(
-                    system=prompts.v1.L3_SYSTEM, user=user,
-                    max_tokens=int(budget.get("output_reserve") or 2000),
-                    temperature=float(run.get("temperature") or 0.25),
+            report = None
+            errors: list[str] = []
+            attempts = [(user, 3200)]
+            if len(user) > 1200:
+                compact = user[: int(len(user) * 0.6)] + "\n（材料已精简，请据此输出完整闭合的 JSON）"
+                attempts.append((compact, 3200))
+            for attempt_user, cap in attempts:
+                max_out = self._max_out_for(
+                    budget,
+                    self.counter.count(prompts.v1.L3_SYSTEM) + self.counter.count(attempt_user),
+                    cap=cap,
                 )
-            except Exception as exc:  # noqa: BLE001
-                self.repo.mark_summary(summary_id, "failed", error=str(exc)[:800])
-                raise StorageError(f"全书汇总失败：{exc}") from exc
-            report = lf_schema.normalize_l3(raw)
+                try:
+                    raw, _, _, _, _ = self._call(
+                        system=prompts.v1.L3_SYSTEM, user=attempt_user,
+                        max_tokens=max_out,
+                        temperature=float(run.get("temperature") or 0.25),
+                    )
+                except Exception as exc:  # noqa: BLE001
+                    errors.append(str(exc)[:300])
+                    continue
+                report = lf_schema.normalize_l3(raw)
+                break
+            if report is None:
+                # 最后一层兜底：不编造，直接把阶段汇总按结构合并成报告
+                report = l3_from_stages(stages, total_chapters=total_chapters,
+                                        coverage=coverage, errors=errors)
+                run_log.log_event(
+                    "warn",
+                    "L3 模型输出不可用，已用阶段汇总直接成文（报告会标注）",
+                    run_id=run_id, errors=errors[:2],
+                )
             self.repo.mark_summary(summary_id, "completed", result=report)
 
         report["coveragePercent"] = round(coverage * 100, 2)
@@ -557,11 +695,61 @@ class LongformPipeline:
         report["stageSampled"] = sampled
         report["batchCount"] = len(self._completed_batches(run_id))
         report["model"] = run.get("model")
+        report["l3FromL1"] = fallback_l1
         self.repo.merge_stats(run_id, {
             "l3": report,
             "report_md": render_report_md(run=run, report=report,
                                           stages=[s["result"] for s in stages]),
         })
+
+
+def l3_from_stages(stages: list[dict[str, Any]], *, total_chapters: int,
+                   coverage: float, errors: list[str]) -> dict[str, Any]:
+    """阶段汇总直接成文：只搬运已有判断，不新增事实。"""
+
+    narratives = [str(item.get("narrative") or "").strip() for item in stages if item.get("narrative")]
+    characters: list[dict[str, Any]] = []
+    rules: list[dict[str, Any]] = []
+    style: list[dict[str, Any]] = []
+    methods: list[dict[str, Any]] = []
+    contradictions: list[str] = []
+    uncertainties: list[str] = []
+    for item in stages:
+        characters.extend(item.get("characters") or [])
+        rules.extend(item.get("rules") or [])
+        style.extend(item.get("style") or [])
+        methods.extend(item.get("methods") or [])
+        contradictions.extend(item.get("contradictions") or [])
+        uncertainties.extend(item.get("uncertainties") or [])
+    covered = sum(
+        int(item["chapterRange"][1]) - int(item["chapterRange"][0]) + 1
+        for item in stages if item.get("chapterRange")
+    )
+    return {
+        "level": 3,
+        "coverage": {
+            "chapters": f"已覆盖 {covered}/{total_chapters} 章",
+            "ratio": f"{coverage:.1%}",
+            "gaps": "见各阶段章节区间",
+        },
+        "genre": "",
+        "premise": "",
+        "mainNarrative": "；".join(narratives)[:600],
+        "sideNarratives": [],
+        "background": [],
+        "structure": "由阶段汇总直接合并（L3 模型输出未能解析）",
+        "protagonist": {},
+        "characters": characters[:10],
+        "worldRules": rules[:8],
+        "causality": narratives[:8],
+        "style": style[:8],
+        "methods": methods[:12],
+        "contradictions": contradictions[:6],
+        "uncertainties": (uncertainties + ["L3 汇总模型输出被截断，本报告由阶段汇总合并而成"])[:8],
+        "coverageNote": "报告未经过模型二次综合，仅合并阶段判断；如需完整全书综合请重跑 L3。",
+        "l3Degraded": True,
+        "l3Errors": errors[:3],
+    }
 
 
 def render_report_md(*, run: dict[str, Any], report: dict[str, Any],
