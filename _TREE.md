@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：207 · 总大小：17.5 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：195 · 总大小：13.4 MB
 
 ```text
 
@@ -37,7 +37,6 @@
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
   app/config.py                                                                7752 B
-  app/data/tag_vocab/v1.json                                                   5710 B
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
   app/db/intimacy_repo.py                                                      6410 B
@@ -102,19 +101,6 @@
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      12467 B
   dashboard/index.html                                                        92372 B
-
-[data]
-  data/books/.gitkeep                                                             2 B
-  data/books/ma-zhitu.txt                                                     34675 B
-  data/books/uploads/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.txt   477482 B
-  data/books/uploads/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.txt   146122 B
-  data/books/uploads/b497ca75de790ee9420e87516221642e160d562eaf4c87c930c11eb8f41c2497.txt  1508599 B
-  data/books/马之途.txt                                                          34675 B
-  data/converted/.gitkeep                                                         2 B
-  data/converted/00d0250da4972a76956f4c04288acdf5d31b7d28c808007bb1b78f9dae54b593.epub-v1.txt   468672 B
-  data/converted/656b479b7745834b2945d4fbf23adb23d7ca05b974774d60b6a587c698ed0b40.epub-v1.txt    34150 B
-  data/converted/7174c2b5e62394cb5e515d28bdfb740472bf72135301c1e1286a08bafb5978e7.epub-v1.txt   146117 B
-  data/converted/b497ca75de790ee9420e87516221642e160d562eaf4c87c930c11eb8f41c2497.epub-v1.txt  1495559 B
 
 [.]
   deploy.sh                                                                     354 B
