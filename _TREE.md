@@ -42,7 +42,7 @@
   app/db/intimacy_repo.py                                                      6410 B
   app/db/migrate.py                                                            1162 B
   app/db/models.py                                                            11770 B
-  app/db/postgres.py                                                          46515 B
+  app/db/postgres.py                                                          46938 B
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
@@ -100,7 +100,7 @@
 [dashboard]
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      12467 B
-  dashboard/index.html                                                        92372 B
+  dashboard/index.html                                                        92206 B
 
 [.]
   deploy.sh                                                                     354 B

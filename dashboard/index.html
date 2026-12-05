@@ -64,10 +64,9 @@
   <span id="be-ollama" style="border:1px solid var(--line);background:var(--white);padding:3px 8px;border-radius:999px">Ollama <b>…</b></span>
   <button class="plain" type="button" data-be="ollama" data-act="start" style="font-size:12px;padding:2px 8px">启动</button>
   <button class="plain" type="button" data-be="ollama" data-act="stop" style="font-size:12px;padding:2px 8px">停止</button>
-  <span id="be-magnitude" style="border:1px solid var(--line);background:var(--white);padding:3px 8px;border-radius:999px;margin-left:10px">Magnitude <b>…</b></span>
-  <button class="plain" type="button" data-be="magnitude" data-act="start" style="font-size:12px;padding:2px 8px">启动</button>
-  <button class="plain" type="button" data-be="magnitude" data-act="load" style="font-size:12px;padding:2px 8px">预加载模型</button>
-  <button class="plain" type="button" data-be="magnitude" data-act="stop" style="font-size:12px;padding:2px 8px">停止</button>
+  <span id="be-llama" style="border:1px solid var(--line);background:var(--white);padding:3px 8px;border-radius:999px;margin-left:10px">llama.cpp <b>…</b></span>
+  <button class="plain" type="button" data-be="llama" data-act="start" style="font-size:12px;padding:2px 8px">启动</button>
+  <button class="plain" type="button" data-be="llama" data-act="stop" style="font-size:12px;padding:2px 8px">停止</button>
   <span id="be-msg" style="color:#c98a1b"></span>
 </div></header>
 <main><nav class="nav"><button id="tab-import" class="active">① 导入书籍</button><button id="tab-observe">② 索引观察</button><a href="/distill" target="_blank" rel="noopener" style="text-decoration:none"><button type="button">③ 全书蒸馏</button></a><a href="/cards" target="_blank" rel="noopener" style="text-decoration:none"><button type="button">④ 技法卡</button></a><button id="tab-search">⑤ 检索实验</button><button id="tab-assemble">⑥ 写作参考</button></nav><div id="status" class="status" role="status"></div>
@@ -281,7 +280,7 @@ async function loadBackends(){
     const s=await (await fetch('http://127.0.0.1:7990/status')).json();
     const paint=(id,on,extra)=>{const el=$(id);if(!el)return;el.innerHTML='<b style="color:'+(on?'#2e7d4f':'#c0392b')+'">'+(on?'运行中':'未运行')+'</b>'+(extra||'')};
     paint('be-ollama',s.ollama);
-    paint('be-magnitude',s.magnitude,s.magnitude_ready?'（就绪）':(s.magnitude?'（加载中或无响应）':''));
+    paint('be-llama',s.llama,s.llama_ready?'（就绪）':(s.llama?'（加载中或无响应）':''));
   }catch(e){}
 }
 document.querySelectorAll('button[data-be]').forEach(btn=>{
