@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：209 · 总大小：13.6 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：210 · 总大小：13.6 MB
 
 ```text
 
@@ -84,7 +84,7 @@
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              7942 B
   app/services/multi_search.py                                                15569 B
-  app/services/pipeline.py                                                    14369 B
+  app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B
   app/services/reference_evaluator.py                                          8419 B
   app/services/request_planner.py                                              2655 B
@@ -109,7 +109,7 @@
 
 [dashboard]
   dashboard/cards.html                                                         7858 B
-  dashboard/distill.html                                                      14869 B
+  dashboard/distill.html                                                      15034 B
   dashboard/index.html                                                        92180 B
   dashboard/longform.html                                                     15753 B
 
@@ -119,6 +119,7 @@
 [docs]
   docs/README.md                                                               1906 B
   docs/distillation.md                                                         5057 B
+  docs/longform-audit.md                                                       6864 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B

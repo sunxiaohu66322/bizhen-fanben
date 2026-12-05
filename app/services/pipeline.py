@@ -41,6 +41,7 @@ class AutoPipeline:
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
         self._busy: set[int] = set()
+        self._distill_book: int | None = None
         self._lock = threading.Lock()
 
     # ------------------------------------------------------------- lifecycle
@@ -186,6 +187,12 @@ class AutoPipeline:
             if not bool(getattr(self.settings, "auto_distill_enabled", True)):
                 self._note(book_id, "索引完成；自动蒸馏已关闭（等可用的大模型）")
                 return
+            # 蒸馏串行：一次只跑一本。单卡单槽，三本同时跑只会互相拖死。
+            with self._lock:
+                busy = self._distill_book
+            if busy is not None and busy != book_id:
+                self._note(book_id, f"蒸馏排队中：等 #{busy} 跑完")
+                return
             latest = distillation_repo.get_latest(self.engine, book_id)
             if latest is None or latest.get("status") in {"failed", None}:
                 self._run_in_thread(book_id, self._distill, book_id, version)
@@ -229,6 +236,8 @@ class AutoPipeline:
         self._note(book_id, f"自动补索引任务（原本停在 {status}）")
 
     def _distill(self, book_id: int, version: int) -> None:
+        with self._lock:
+            self._distill_book = book_id
         client: JsonLLMClient = _build_client(self.settings)
         try:
             run_id = distillation_repo.create_run(
@@ -241,6 +250,8 @@ class AutoPipeline:
             self._note(book_id, "全书蒸馏完成")
         finally:
             client.close()
+            with self._lock:
+                self._distill_book = None
 
     def _intimacy(self, book_id: int) -> None:
         client = _build_client(self.settings)

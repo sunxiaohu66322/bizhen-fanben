@@ -213,6 +213,7 @@ function poll(bookId) {
   pollTimer = setTimeout(async () => {
     try {
       const data = await getJson(`/books/${bookId}/distillation`);
+      try { const b = await getJson(`/books/${bookId}`); if (b && b.pipeline_note) $('progress-note').textContent = '流水线：' + b.pipeline_note; } catch (e) {}
       renderResult(data);
       const running = data.status === 'running' || data.status === 'pending';
       $('bg-note').style.display = running ? 'flex' : 'none';
