@@ -74,7 +74,7 @@ def _lock_state() -> dict[str, Any]:
     }
 
 
-def _console_get(path: str, timeout: float = 8.0) -> Any:
+def _console_get(path: str, timeout: float = 30.0) -> Any:
     with httpx.Client(timeout=timeout) as client:
         response = client.get(f"{LOCAL_CONSOLE}{path}")
         response.raise_for_status()
@@ -167,7 +167,7 @@ def _model_label(model: str | None, ctx: int | None) -> str:
 
 
 @router.get("/system/backend/status")
-def backend_status() -> dict[str, Any]:
+def backend_status(settings: Settings = Depends(get_app_settings)) -> dict[str, Any]:
     """底座总览：模型管理台（9100）里的每一行 + Ollama 嵌入服务。
 
     页面顶部「底座控制」只认这一个接口 —— 不再直连 7990 控制台。
@@ -215,7 +215,7 @@ def backend_status() -> dict[str, Any]:
         "error": ollama.get("error"),
     })
 
-    main_probe = _probe_health(STRATA_ROOT)
+    main_probe = _probe_health(_magnitude_root(settings.llm_base_url) or STRATA_ROOT)
     return {
         "ok": console_error is None and bool(bases),
         "console": LOCAL_CONSOLE,
@@ -371,7 +371,7 @@ def system_status(
         dependencies["qdrant"] = {"status": "error", "error": str(exc)[:160]}
 
     probe = _probe_health(
-        settings.llm_base_url,
+        _magnitude_root(settings.llm_base_url) or settings.llm_base_url,
         settings.llm_api_key.get_secret_value() if settings.llm_api_key else "",
     )
     fallback_url = (getattr(settings, "llm_fallback_base_url", "") or "").strip()

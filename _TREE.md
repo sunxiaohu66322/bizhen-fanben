@@ -31,7 +31,7 @@
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
-  app/api/routes/system.py                                                    17245 B
+  app/api/routes/system.py                                                    17376 B
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
@@ -110,8 +110,8 @@
 
 [dashboard]
   dashboard/cards.html                                                         7858 B
-  dashboard/distill.html                                                      15034 B
-  dashboard/index.html                                                        92311 B
+  dashboard/distill.html                                                      15176 B
+  dashboard/index.html                                                       101506 B
   dashboard/longform.html                                                     15753 B
 
 [.]

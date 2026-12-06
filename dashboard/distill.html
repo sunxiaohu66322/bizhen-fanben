@@ -308,11 +308,12 @@ async function loadSystemStatus() {
   try {
     const r = await fetch('/api/v1/system/status');
     const s = await r.json();
-    const m = s.magnitude || {}, l = s.llm || {}, q = s.queue || {};
+    const b = s.base || {}, l = s.llm || {}, q = s.queue || {};
     const color = (v) => v ? '#2e7d4f' : '#c0392b';
     const bits = [
-      `模型底座 <b style="color:${color(m.reachable)}">${m.reachable ? (m.service + ' ' + (m.version || '') + ' · ' + (m.state || '?')) : '连不上'}</b>`,
-      `模型 <b>${(l.model || '未配置').split(':').slice(-2).join(':')}</b>`,
+      `主模型 <b style="color:${color(b.reachable)}">${b.reachable ? ((b.label || l.model_label || '已连接') + (b.state ? ' · ' + b.state : '')) : '连不上'}</b>`,
+      `底座 <b>${b.service || '未知'}${b.max_context ? ' · ' + Math.round(b.max_context / 1024) + 'K' : ''}</b>`,
+      `模型 <b>${l.model_label || (l.model || '未配置').split(':').slice(-2).join(':')}</b>`,
       `队列 <b>${q.locked ? (q.owner || '占用中') : '空闲'}</b>`,
       `关思考 <b>${l.disable_thinking ? '开' : '关'}</b>`,
     ];
