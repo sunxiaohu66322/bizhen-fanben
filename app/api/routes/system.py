@@ -182,6 +182,10 @@ def backend_status(settings: Settings = Depends(get_app_settings)) -> dict[str, 
             if not backend:
                 continue
             meta = BASE_META.get(backend, {"label": str(row.get("name") or backend), "role": "other"})
+            # 2026-12-06 主人要求：本页只列「书籍流水线真正会用到」的底座。
+            # STT / ComfyUI / 换脸台 / FreeVideo 与拆书无关，不进这张表。
+            if meta["role"] not in {"chat", "embed"}:
+                continue
             running = str(row.get("status") or "") == "running"
             bases.append({
                 "key": backend,
@@ -343,7 +347,64 @@ def active_pipeline(
                 "heartbeat_ago": item.get("job_heartbeat_ago"),
                 "note": item.get("pipeline_note"),
             }
-    return {"books": books, "current": current, "server_time": time.time()}
+    # 索引之外还有两条长活：全书蒸馏、长篇分析。它们不写 index_jobs，
+    # 不接进来页面就永远显示「没有任务」，而机器其实在跑两小时。
+    extra: dict[str, Any] = {}
+    lf = ds = None
+    try:
+        with repository.engine.connect() as connection:
+            lf = connection.execute(text(
+                "select lr.id, lr.book_id, b.title, lr.status, lr.stage, "
+                "lr.total_batches, lr.completed_batches, lr.failed_batches, "
+                "round(extract(epoch from (now() - lr.updated_at))::numeric, 0) as idle_seconds "
+                "from longform_runs lr join books b on b.id = lr.book_id "
+                "where lr.status in ('running','queued','paused','recovered') "
+                "order by lr.id desc limit 1"
+            )).first()
+            ds = connection.execute(text(
+                "select d.book_id, b.title from book_distillations d "
+                "join books b on b.id = d.book_id where d.status = 'running' "
+                "order by d.id desc limit 1"
+            )).first()
+    except Exception:  # noqa: BLE001
+        lf = ds = None
+
+    if lf is not None:
+        row = dict(lf._mapping)
+        total = int(row.get("total_batches") or 0)
+        done = int(row.get("completed_batches") or 0)
+        info = {
+            "run_id": row["id"], "book_id": row["book_id"], "title": row["title"],
+            "status": row["status"], "stage": row["stage"], "done": done, "total": total,
+            "failed": int(row.get("failed_batches") or 0),
+            "percent": round(min(100.0, done * 100.0 / total), 1) if total else None,
+            "idle_seconds": row.get("idle_seconds"),
+        }
+        extra["longform"] = info
+        if current is None and str(row.get("status")) in {"running", "recovered", "queued", "paused"}:
+            current = {
+                "kind": "longform",
+                "book_id": row["book_id"], "title": row["title"],
+                "stage": f"longform:{row['stage']}",
+                "status": row["status"], "done": done, "total": total,
+                "percent": info["percent"],
+                "elapsed_seconds": None,
+                "heartbeat_ago": row.get("idle_seconds"),
+                "failed": info["failed"],
+                "note": f"长篇分析 · 失败批次 {info['failed']}",
+            }
+    if ds is not None and current is None:
+        row = dict(ds._mapping)
+        current = {
+            "kind": "distill", "book_id": row["book_id"], "title": row["title"],
+            "stage": "distill", "status": "running", "done": 0, "total": 0,
+            "percent": None, "heartbeat_ago": None, "note": "全书蒸馏进行中",
+        }
+    if current is not None:
+        current.setdefault("kind", "index")
+
+    return {"books": books, "current": current, "longform": extra.get("longform"),
+            "server_time": time.time()}
 
 
 @router.get("/system/status")
