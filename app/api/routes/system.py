@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import time
 from pathlib import Path
 from typing import Any
@@ -17,6 +18,29 @@ from app.db.postgres import PostgresRepository
 router = APIRouter(tags=["system"])
 
 LOCK_FILE = Path("F:/Users/Administrator/.magnitude/llm.lock.json")
+
+# ── 本机模型管理台（9100）与推理底座（8080）──────────────────────────────
+# 容器里访问 Windows 侧服务走 host.docker.internal（compose 已把它钉到 WSL 网关）。
+# 以前这里写死 7990 控制台；那台机器一停，「底座控制」整片状态和按钮就全是错的。
+LOCAL_CONSOLE = os.environ.get("LOCAL_CONSOLE_BASE", "http://host.docker.internal:9100").rstrip("/")
+STRATA_ROOT = os.environ.get("STRATA_ROOT", "http://host.docker.internal:8080").rstrip("/")
+OLLAMA_ROOT = os.environ.get("OLLAMA_ROOT", "http://host.docker.internal:11434").rstrip("/")
+
+#: 9100 后端名 → 页面显示名 + 角色
+BASE_META: dict[str, dict[str, str]] = {
+    "strata": {"label": "Strata 底座（主模型）", "role": "chat"},
+    "magnitude": {"label": "Magnitude 底座", "role": "chat"},
+    "llamacpp": {"label": "llama.cpp 底座", "role": "chat"},
+    "comfyui": {"label": "ComfyUI（画图/换脸）", "role": "image"},
+    "huanlian": {"label": "换脸台", "role": "image"},
+    "stt": {"label": "STT 转写", "role": "asr"},
+    "freevideo": {"label": "FreeVideo", "role": "video"},
+}
+
+#: 模型 id → 人看得懂的名字（页头显示用）
+MODEL_LABELS: dict[str, str] = {
+    "qwen3.6-35b-a3b-custom-joyfox-qwen3-6-35b-a3b-rp-aggressive": "JoyFox Qwen3.6-35B-A3B（RP）",
+}
 
 
 def _magnitude_root(base_url: str) -> str:
@@ -50,83 +74,210 @@ def _lock_state() -> dict[str, Any]:
     }
 
 
-def _probe_magnitude(base_url: str, api_key: str = "") -> dict[str, Any]:
-    root = _magnitude_root(base_url)
+def _console_get(path: str, timeout: float = 8.0) -> Any:
+    with httpx.Client(timeout=timeout) as client:
+        response = client.get(f"{LOCAL_CONSOLE}{path}")
+        response.raise_for_status()
+        return response.json()
+
+
+def _probe_health(root: str, api_key: str = "") -> dict[str, Any]:
+    """问推理底座自己的 /health。
+
+    Strata 回 {"status":"ok","max_context":131072,"model":...,"service":"strata"}；
+    Magnitude 回 {"service":"magnitude-acn","state":{"_tag":"Ready"}}。
+    两种都认，别再按某一种的字段名去判死另一种。
+    """
+
     out: dict[str, Any] = {"root": root, "reachable": False}
     if not root:
         out["error"] = "LLM_BASE_URL 未配置或格式不对"
         return out
     headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
     try:
-        with httpx.Client(timeout=6.0, headers=headers) as client:
+        with httpx.Client(timeout=10.0, headers=headers) as client:
             health = client.get(f"{root}/health")
             health.raise_for_status()
-            body = health.json()
-            state = body.get("state") or {}
-            hardware = state.get("hardware") if isinstance(state, dict) else {}
-            out.update({
-                "reachable": True,
-                "service": body.get("service"),
-                "version": body.get("version"),
-                "pid": body.get("pid"),
-                "state": state.get("_tag") if isinstance(state, dict) else str(state),
-                "gpu": (hardware or {}).get("gpuName"),
-            })
-            models = client.get(f"{root}/inference/v1/models")
-            if models.status_code == 200:
-                data = models.json().get("data") or []
-                out["available_models"] = [
-                    {"id": item.get("id"), "name": item.get("name")} for item in data[:8]
-                ]
-            else:
-                out["models_status"] = models.status_code
-    except Exception as exc:  # noqa: BLE001 - status must never raise
+            body = health.json() or {}
+    except Exception as exc:  # noqa: BLE001 - 状态查询永远不许抛
         out["error"] = f"{type(exc).__name__}: {exc}"[:240]
+        return out
+
+    if str(body.get("status") or "").lower() == "ok":
+        models: list[str] = []
+        try:
+            with httpx.Client(timeout=8.0, headers=headers) as client:
+                resp = client.get(f"{root}/v1/models")
+                if resp.status_code == 200:
+                    models = [item.get("id") for item in (resp.json().get("data") or [])]
+        except Exception:  # noqa: BLE001
+            pass
+        out.update({
+            "reachable": True,
+            "service": body.get("service") or "strata",
+            "state": "Ready" if body.get("loaded", True) else "Loading",
+            "max_context": body.get("max_context"),
+            "model": body.get("model"),
+            "available_models": models,
+        })
+        return out
+
+    state = body.get("state") or {}
+    hardware = state.get("hardware") if isinstance(state, dict) else {}
+    out.update({
+        "reachable": True,
+        "service": body.get("service"),
+        "version": body.get("version"),
+        "pid": body.get("pid"),
+        "state": state.get("_tag") if isinstance(state, dict) else str(state),
+        "gpu": (hardware or {}).get("gpuName"),
+        "max_context": body.get("max_context"),
+    })
+    try:
+        with httpx.Client(timeout=8.0, headers=headers) as client:
+            models_resp = client.get(f"{root}/inference/v1/models")
+            if models_resp.status_code == 200:
+                data = models_resp.json().get("data") or []
+                out["available_models"] = [item.get("id") for item in data[:8]]
+    except Exception:  # noqa: BLE001
+        pass
     return out
 
 
-AGENT_ROOT = "http://host.docker.internal:7990"
+def _ollama_status() -> dict[str, Any]:
+    try:
+        with httpx.Client(timeout=6.0) as client:
+            tags = client.get(f"{OLLAMA_ROOT}/api/tags")
+            tags.raise_for_status()
+            models = [m.get("name") for m in (tags.json().get("models") or [])]
+        return {"reachable": True, "root": OLLAMA_ROOT, "models": models}
+    except Exception as exc:  # noqa: BLE001
+        return {
+            "reachable": False,
+            "root": OLLAMA_ROOT,
+            "error": f"{type(exc).__name__}: {exc}"[:200],
+        }
+
+
+def _model_label(model: str | None, ctx: int | None) -> str:
+    name = MODEL_LABELS.get(str(model or ""), str(model or "未配置"))
+    if isinstance(ctx, int) and ctx > 0:
+        return f"{name} · {ctx // 1024}K"
+    return name
 
 
 @router.get("/system/backend/status")
 def backend_status() -> dict[str, Any]:
-    """两个底座的真实状态（由 Windows 侧模型控制台提供）。"""
+    """底座总览：模型管理台（9100）里的每一行 + Ollama 嵌入服务。
 
+    页面顶部「底座控制」只认这一个接口 —— 不再直连 7990 控制台。
+    """
+
+    bases: list[dict[str, Any]] = []
+    console_error: str | None = None
     try:
-        with httpx.Client(timeout=5.0) as client:
-            response = client.get(f"{AGENT_ROOT}/status")
-            response.raise_for_status()
-            return {"ok": True, **(response.json() or {})}
+        rows = (_console_get("/api/models/all?remote=0") or {}).get("rows") or []
+        for row in rows:
+            backend = str(row.get("backend") or "").lower()
+            if not backend:
+                continue
+            meta = BASE_META.get(backend, {"label": str(row.get("name") or backend), "role": "other"})
+            running = str(row.get("status") or "") == "running"
+            bases.append({
+                "key": backend,
+                "label": meta["label"],
+                "name": row.get("name") or backend,
+                "role": meta["role"],
+                "running": running,
+                "status": row.get("status"),
+                "port": row.get("port"),
+                "ctx": row.get("ctx"),
+                "note": row.get("note") or "",
+                "actions": list(row.get("actions") or []),
+                "source": "console",
+            })
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"控制台不可用：{exc}"[:200]}
+        console_error = f"模型管理台（{LOCAL_CONSOLE}）不可用：{exc}"[:240]
+
+    ollama = _ollama_status()
+    bases.append({
+        "key": "ollama",
+        "label": "Ollama（向量嵌入）",
+        "name": "、".join(ollama.get("models") or []) or "Ollama",
+        "role": "embed",
+        "running": bool(ollama.get("reachable")),
+        "status": "running" if ollama.get("reachable") else "idle",
+        "port": 11434,
+        "ctx": None,
+        "note": "嵌入模型 nomic-embed-text（768 维）· 由 Windows 侧常驻进程管理",
+        "actions": [],
+        "source": "direct",
+        "error": ollama.get("error"),
+    })
+
+    main_probe = _probe_health(STRATA_ROOT)
+    return {
+        "ok": console_error is None and bool(bases),
+        "console": LOCAL_CONSOLE,
+        "error": console_error,
+        "bases": bases,
+        "main_model": {
+            "reachable": main_probe.get("reachable"),
+            "service": main_probe.get("service"),
+            "state": main_probe.get("state"),
+            "model": main_probe.get("model"),
+            "max_context": main_probe.get("max_context"),
+            "label": _model_label(main_probe.get("model"), main_probe.get("max_context")),
+            "error": main_probe.get("error"),
+        },
+    }
 
 
 @router.post("/system/backend/{name}/{action}")
 def backend_control(name: str, action: str) -> dict[str, Any]:
-    """手动启动/停止底座。name=ollama|magnitude，action=start|stop。"""
+    """手动启动/停止底座。name 用 9100 的后端名（strata|magnitude|comfyui|...）。"""
 
-    if name not in {"ollama", "magnitude"} or action not in {"start", "stop"}:
-        return {"ok": False, "error": "只支持 ollama|magnitude 的 start|stop"}
+    target = str(name or "").lower()
+    act = str(action or "").lower()
+    if act not in {"start", "stop", "restart"}:
+        return {"ok": False, "error": "只支持 start|stop|restart"}
+    if target == "ollama":
+        return {
+            "ok": False,
+            "error": "Ollama 由 Windows 侧常驻进程管理：请在宿主机执行 ollama serve（本页面只读它的状态）",
+        }
     try:
-        with httpx.Client(timeout=20.0) as client:
-            response = client.post(f"{AGENT_ROOT}/{name}/{action}")
+        with httpx.Client(timeout=900.0) as client:
+            response = client.post(
+                f"{LOCAL_CONSOLE}/api/models/act",
+                json={"backend": target, "key": target, "action": act},
+            )
             response.raise_for_status()
-            return response.json()
+            data = response.json() or {}
+        return {
+            "ok": bool(data.get("ok")),
+            "backend": target,
+            "action": act,
+            "message": data.get("说明") or data.get("error") or "",
+            "detail": data,
+        }
     except Exception as exc:  # noqa: BLE001
-        return {"ok": False, "error": f"控制台不可用：{exc}"[:200]}
+        return {"ok": False, "error": f"模型管理台不可用：{exc}"[:240]}
 
 
 @router.get("/logs/recent")
 def recent_logs(
     limit: int = 120,
     level: str | None = None,
+    book_id: int | None = None,
     repository: PostgresRepository = Depends(get_repository),
 ) -> dict[str, Any]:
     """全局最近日志：不选书也能看到整条流水线在干什么。"""
 
     from app.services import run_log
 
-    rows = run_log.list_logs(repository.engine, level=level, limit=limit)
+    limit = max(1, min(int(limit or 120), 1000))
+    rows = run_log.list_logs(repository.engine, level=level, limit=limit, book_id=book_id)
     return {"count": len(rows), "logs": rows}
 
 
@@ -134,13 +285,17 @@ def recent_logs(
 def active_pipeline(
     repository: PostgresRepository = Depends(get_repository),
 ) -> dict[str, Any]:
-    """每本书现在走到哪一步、卡在哪。页面顶部用这个显示"正在干嘛"。"""
+    """每本书现在走到哪一步、走到百分之几。页面顶部进度条用这个。"""
 
     with repository.engine.connect() as connection:
-        books = connection.execute(
+        rows = connection.execute(
             text(
                 "select b.id, b.title, b.status, b.pipeline_note, "
                 "b.current_version, b.total_chapters, b.total_scenes, "
+                "b.selected_scenes, b.discarded_scenes, b.updated_at, "
+                "(select j.id from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_id, "
                 "(select j.stage from index_jobs j where j.book_id = b.id "
                 " and j.status in ('running','leased','queued','retrying') "
                 " order by j.id desc limit 1) as job_stage, "
@@ -152,11 +307,43 @@ def active_pipeline(
                 " order by j.id desc limit 1) as job_done, "
                 "(select j.total_items from index_jobs j where j.book_id = b.id "
                 " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_total "
+                " order by j.id desc limit 1) as job_total, "
+                "(select round(extract(epoch from (now() - j.started_at))::numeric, 0) "
+                " from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_elapsed_seconds, "
+                "(select round(extract(epoch from (now() - j.heartbeat_at))::numeric, 0) "
+                " from index_jobs j where j.book_id = b.id "
+                " and j.status in ('running','leased','queued','retrying') "
+                " order by j.id desc limit 1) as job_heartbeat_ago "
                 "from books b order by b.id"
             )
         ).all()
-    return {"books": [dict(row._mapping) for row in books]}
+
+    books: list[dict[str, Any]] = []
+    current: dict[str, Any] | None = None
+    for row in rows:
+        item = dict(row._mapping)
+        total = item.get("job_total") or 0
+        done = item.get("job_done") or 0
+        item["percent"] = round(min(100.0, done * 100.0 / total), 1) if total else None
+        if isinstance(item.get("updated_at"), object) and item.get("updated_at") is not None:
+            item["updated_at"] = str(item["updated_at"])
+        books.append(item)
+        if current is None and str(item.get("job_status") or "") in {"running", "leased"}:
+            current = {
+                "book_id": item["id"],
+                "title": item["title"],
+                "stage": item.get("job_stage"),
+                "status": item.get("job_status"),
+                "done": done,
+                "total": total,
+                "percent": item["percent"],
+                "elapsed_seconds": item.get("job_elapsed_seconds"),
+                "heartbeat_ago": item.get("job_heartbeat_ago"),
+                "note": item.get("pipeline_note"),
+            }
+    return {"books": books, "current": current, "server_time": time.time()}
 
 
 @router.get("/system/status")
@@ -183,7 +370,7 @@ def system_status(
     except Exception as exc:  # noqa: BLE001
         dependencies["qdrant"] = {"status": "error", "error": str(exc)[:160]}
 
-    magnitude = _probe_magnitude(
+    probe = _probe_health(
         settings.llm_base_url,
         settings.llm_api_key.get_secret_value() if settings.llm_api_key else "",
     )
@@ -198,27 +385,39 @@ def system_status(
                 )
         except Exception:  # noqa: BLE001
             fallback["reachable"] = False
-    model_matches = None
-    if magnitude.get("available_models"):
-        ids = [item.get("id") for item in magnitude["available_models"]]
-        model_matches = settings.llm_model in ids
 
+    model_matches = None
+    if probe.get("available_models"):
+        model_matches = settings.llm_model in probe["available_models"]
+
+    ctx = probe.get("max_context")
     llm = {
         "adapter": settings.llm_adapter,
         "base_url": settings.llm_base_url,
         "model": settings.llm_model,
+        "model_label": _model_label(probe.get("model") or settings.llm_model, ctx),
         "disable_thinking": bool(getattr(settings, "llm_disable_thinking", False)),
         "model_in_catalog": model_matches,
         "distill_base_url": settings.distill_llm_base_url or settings.llm_base_url,
         "distill_model": settings.distill_llm_model or settings.llm_model,
     }
 
-    ready = bool(magnitude.get("reachable")) and magnitude.get("state") in {"Ready", "ready", None}
+    ready = bool(probe.get("reachable"))
     available = ready or bool(fallback.get("reachable"))
     return {
         "ok": available and model_matches is not False,
         "llm": llm,
-        "magnitude": magnitude,
+        "base": {
+            "reachable": probe.get("reachable"),
+            "service": probe.get("service"),
+            "state": probe.get("state"),
+            "model": probe.get("model"),
+            "max_context": ctx,
+            "label": _model_label(probe.get("model") or settings.llm_model, ctx),
+            "error": probe.get("error"),
+        },
+        # 兼容老字段名（前端老代码还在读 magnitude.*）
+        "magnitude": probe,
         "fallback": fallback,
         "queue": _lock_state(),
         "dependencies": dependencies,

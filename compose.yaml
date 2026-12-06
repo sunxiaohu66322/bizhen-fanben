@@ -68,6 +68,8 @@ services:
       - ./data/converted:/app/data/converted
       - ./.env:/app/.env:ro
       - ./sql/fixtures:/app/sql/fixtures:ro
+      - ./app:/app/app
+      - ./dashboard:/app/dashboard
     extra_hosts:
       - "host.docker.internal:172.30.192.1"
     dns:

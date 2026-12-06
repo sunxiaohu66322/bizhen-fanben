@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：212 · 总大小：13.6 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：213 · 总大小：13.6 MB
 
 ```text
 
@@ -26,11 +26,12 @@
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
+  app/api/routes/library.py                                                    9388 B
   app/api/routes/longform.py                                                  18656 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/search.py                                                     4119 B
-  app/api/routes/system.py                                                     8705 B
+  app/api/routes/system.py                                                    17245 B
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
@@ -48,7 +49,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  4720 B
+  app/main.py                                                                  4796 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -105,7 +106,7 @@
   app/utils/text_encoding.py                                                   3673 B
 
 [.]
-  compose.yaml                                                                 2687 B
+  compose.yaml                                                                 2745 B
 
 [dashboard]
   dashboard/cards.html                                                         7858 B
