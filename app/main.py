@@ -21,6 +21,7 @@ from app.api.routes import (
     longform,
     multi_search,
     observe,
+    prompts,
     search,
     system,
     technique_cards,
@@ -79,6 +80,7 @@ app.include_router(search.router, prefix=settings.api_prefix)
 app.include_router(multi_search.router, prefix=settings.api_prefix)
 app.include_router(assemble.router, prefix=settings.api_prefix)
 app.include_router(observe.router, prefix=settings.api_prefix)
+app.include_router(prompts.router, prefix=settings.api_prefix)
 app.include_router(distillation.router, prefix=settings.api_prefix)
 app.include_router(technique_cards.router, prefix=settings.api_prefix)
 app.include_router(intimacy.router, prefix=settings.api_prefix)
@@ -104,6 +106,14 @@ def dashboard() -> FileResponse:
 def distill_page() -> FileResponse:
     return FileResponse(
         Path(__file__).resolve().parents[1] / "dashboard" / "distill.html",
+        headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
+    )
+
+
+@app.get("/prompts", include_in_schema=False)
+def prompts_page() -> FileResponse:
+    return FileResponse(
+        Path(__file__).resolve().parents[1] / "dashboard" / "prompts.html",
         headers={"Cache-Control": "no-cache, no-store, must-revalidate"},
     )
 

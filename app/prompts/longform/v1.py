@@ -137,7 +137,7 @@ STYLE_USER_TEMPLATE = """书名：{title}
    "forbidden": ["这本书不用的写法，3条"]
  }},
  "conclusions": ["文风结论，12条，每条30字内"],
- "evidence": [{{"excerpt": "原文短句，15字内", "location": "第X章，第Y行", "note": "说明什么"}}],
+ "evidence": [{{"feature": "对应 features 的字段名，如 sentence", "excerpt": "原文短句，15字内", "location": "第X章，第Y行", "confidence": "high|medium|low", "why": "说明什么"}}],
  "samples": [{{"excerpt": "原文短句，15字内", "location": "第X章，第Y行", "note": "示范点"}}]
 }}
 evidence 12条、samples 8条。

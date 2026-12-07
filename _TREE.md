@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：213 · 总大小：13.6 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：218 · 总大小：13.7 MB
 
 ```text
 
@@ -30,6 +30,7 @@
   app/api/routes/longform.py                                                  18656 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
+  app/api/routes/prompts.py                                                     905 B
   app/api/routes/search.py                                                     4119 B
   app/api/routes/system.py                                                    20473 B
   app/api/routes/technique_cards.py                                            1770 B
@@ -49,7 +50,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  4796 B
+  app/main.py                                                                  5137 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -58,7 +59,7 @@
   app/prompts/intimacy/__init__.py                                               78 B
   app/prompts/intimacy/v1.py                                                   6734 B
   app/prompts/longform/__init__.py                                               53 B
-  app/prompts/longform/v1.py                                                   9681 B
+  app/prompts/longform/v1.py                                                   9771 B
   app/prompts/query_parsing/v1.py                                               413 B
   app/prompts/reference_evaluation/v1.py                                       2107 B
   app/prompts/rerank/__init__.py                                                 68 B
@@ -68,6 +69,9 @@
   app/prompts/scene_splitting/v1.py                                            1329 B
   app/prompts/style_signature/__init__.py                                       228 B
   app/prompts/style_signature/v1.py                                            1687 B
+  app/prompts/unified/__init__.py                                                 0 B
+  app/prompts/unified/library.json                                            32337 B
+  app/prompts/unified/v1.py                                                    2144 B
   app/services/__init__.py                                                        0 B
   app/services/annotator.py                                                    6021 B
   app/services/assembler.py                                                    9909 B
@@ -79,7 +83,7 @@
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                10646 B
   app/services/longform/__init__.py                                               0 B
-  app/services/longform/export.py                                             20141 B
+  app/services/longform/export.py                                             21313 B
   app/services/longform/pipeline.py                                           39508 B
   app/services/longform/schema.py                                             10373 B
   app/services/longform/splitter.py                                            8427 B
@@ -111,8 +115,9 @@
 [dashboard]
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      15176 B
-  dashboard/index.html                                                       101890 B
+  dashboard/index.html                                                       102026 B
   dashboard/longform.html                                                     15753 B
+  dashboard/prompts.html                                                       6641 B
 
 [.]
   deploy.sh                                                                     354 B

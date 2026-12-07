@@ -93,6 +93,26 @@ def _style_prompt_material(style: dict[str, Any]) -> str:
     return "；".join(part for part in parts if part.split("：")[-1].strip())
 
 
+def _scope_block(report: dict[str, Any], run: dict[str, Any], style: dict[str, Any]) -> dict[str, Any]:
+    """YTX 契约：只有真正覆盖全书才写 full-book，否则 chapters + 覆盖说明。"""
+
+    percent = float(report.get("coveragePercent") or 0)
+    scope: dict[str, Any] = {
+        "wordCount": int(((run.get("stats") or {}).get("word_count") or 0)),
+        "sampleCount": len(style["samples"]),
+        "note": (
+            f"覆盖率 {percent}%"
+            f"（{report.get('coveredChapters')}/{report.get('totalChapters')} 章）"
+        ),
+    }
+    if percent >= 99.9:
+        scope["kind"] = "full-book"
+    else:
+        scope["kind"] = "chapters"
+        scope["chapters"] = []
+    return scope
+
+
 def build_style_analysis(
     *,
     llm: JsonLLMClient,
@@ -147,23 +167,34 @@ def build_style_analysis(
                 f"证据位置为本项目记录的章节与行号。"
             ),
         },
-        "scope": {
-            "kind": "full-book",
-            "wordCount": int(((run.get("stats") or {}).get("word_count") or 0)),
-            "sampleCount": len(style["samples"]),
-        },
+        "scope": _scope_block(report, run, style),
         "channel": {
-            "type": "local-llama.cpp",
+            "type": "local-api",
             "model": run.get("model") or "",
             "provider": "local",
             "calledAt": _now_iso(),
         },
         "samples": [
-            {"sampleId": str(uuid.uuid4()), **item} for item in style["samples"]
+            {
+                "sampleId": str(uuid.uuid4()),
+                "excerpt": str(item.get("excerpt") or ""),
+                "location": str(item.get("location") or "原文（位置未标注）"),
+                "note": str(item.get("note") or ""),
+            }
+            for item in style["samples"] if item.get("excerpt")
         ],
         "features": style["features"],
         "conclusions": style["conclusions"],
-        "evidence": style["evidence"],
+        "evidence": [
+            {
+                "feature": "文风",
+                "excerpt": str(item.get("excerpt") or ""),
+                "location": str(item.get("location") or ""),
+                "confidence": "medium",
+                "why": str(item.get("note") or ""),
+            }
+            for item in style["evidence"] if item.get("excerpt")
+        ],
         "reportFile": STYLE_MD,
         "_analysisId": analysis_id,
     }
