@@ -104,10 +104,12 @@ class JsonLLMClient(ABC):
         system_prompt: str,
         user_prompt: str,
         response_model: type[Any],
+        max_tokens: int | None = None,
     ) -> Any:
-        raw = self.request_json(
+        raw = self.request_json_with_options(
             system_prompt=system_prompt,
             user_prompt=user_prompt,
+            options=LLMRequestOptions(max_tokens=max_tokens) if max_tokens else None,
         )
         try:
             return response_model.model_validate(raw)
@@ -234,8 +236,14 @@ class OpenAICompatibleClient(JsonLLMClient):
                 if options.temperature is not None else 0.2
             ),
         }
-        if options.max_tokens is not None:
-            payload["max_tokens"] = options.max_tokens
+        # llama.cpp 在缺省 max_tokens 时会一直生成到上下文上限（实测一次
+        # 场景切分烧掉 6k+ token 还没停）。所有调用都必须有输出上限：
+        # 显式传了用显式的，没传用全局默认（LLM_DEFAULT_MAX_TOKENS，缺省 1200）。
+        payload["max_tokens"] = int(
+            options.max_tokens
+            or getattr(self.settings, "llm_default_max_tokens", 1200)
+            or 1200
+        )
         if options.reasoning_effort and not getattr(self.settings, "llm_disable_thinking", False):
             payload["reasoning_effort"] = options.reasoning_effort
         if getattr(self.settings, "llm_disable_thinking", False):

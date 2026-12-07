@@ -36,7 +36,7 @@
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   18556 B
+  app/clients/llm_client.py                                                   18581 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
   app/config.py                                                                8104 B
@@ -81,7 +81,7 @@
   app/services/index_worker.py                                                10864 B
   app/services/indexer.py                                                     25181 B
   app/services/intimacy_research.py                                           13931 B
-  app/services/llm_splitter.py                                                10646 B
+  app/services/llm_splitter.py                                                11046 B
   app/services/longform/__init__.py                                               0 B
   app/services/longform/export.py                                             21313 B
   app/services/longform/pipeline.py                                           39508 B
