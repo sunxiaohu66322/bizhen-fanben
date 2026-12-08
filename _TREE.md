@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：218 · 总大小：13.7 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：246 · 总大小：13.7 MB
 
 ```text
 
@@ -14,6 +14,30 @@
   Dockerfile                                                                    594 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
+  _autorun.sh                                                                  1197 B
+  _backup.sh                                                                    221 B
+  _checkdeps.sh                                                                 674 B
+  _conc.sh                                                                      426 B
+  _diag.sh                                                                      740 B
+  _diag2.sh                                                                     665 B
+  _ds.sh                                                                        360 B
+  _fixlegacy.py                                                                2202 B
+  _fixnote.py                                                                  1761 B
+  _lbl.py                                                                       269 B
+  _listroutes.sh                                                                201 B
+  _patch1.py                                                                   4046 B
+  _patch_pages.py                                                              9773 B
+  _ports.sh                                                                     477 B
+  _pp.sh                                                                        540 B
+  _px.sh                                                                        442 B
+  _repl_bar.py                                                                 4111 B
+  _rn.sh                                                                       1032 B
+  _rp2.sh                                                                      1437 B
+  _run1.sh                                                                      215 B
+  _run_progress.sh                                                             1081 B
+  _schema.sh                                                                   1025 B
+  _speed.sh                                                                    1024 B
+  _start_progress.sh                                                            809 B
 
 [app]
   app/__init__.py                                                                 0 B
@@ -32,7 +56,7 @@
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/prompts.py                                                     905 B
   app/api/routes/search.py                                                     4119 B
-  app/api/routes/system.py                                                    20473 B
+  app/api/routes/system.py                                                    22820 B
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
@@ -114,9 +138,10 @@
 
 [dashboard]
   dashboard/cards.html                                                         7858 B
-  dashboard/distill.html                                                      15176 B
-  dashboard/index.html                                                       102026 B
-  dashboard/longform.html                                                     15753 B
+  dashboard/distill.html                                                      17884 B
+  dashboard/index.html                                                       108409 B
+  dashboard/longform.html                                                     18463 B
+  dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
 
 [.]
@@ -131,6 +156,9 @@
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B
   docs/prd/v3-adult-intimacy-engine.md                                         8523 B
+
+[.]
+  keep_progress.sh                                                             1242 B
 
 [migrations]
   migrations/001_init.sql                                                      6320 B
@@ -148,6 +176,8 @@
   migrations/013_longform_analysis.sql                                         4394 B
 
 [.]
+  progress_proxy.py                                                            3398 B
+  progress_service.py                                                         10447 B
   pyproject.toml                                                               1145 B
 
 [reports]

@@ -38,6 +38,13 @@
   .report ul{padding-left:22px}.report li{margin:3px 0}
   .hidden{display:none!important}
   .hint{font-size:12px;color:var(--quiet);margin:6px 0 0}
+
+.lp-mini{position:relative;height:8px;background:#e9e3d8;border:1px solid #d8d0c2;overflow:hidden}
+.lp-mini>span{position:absolute;left:0;top:0;bottom:0;background:#b8342a;width:0;transition:width .5s}
+.lp-mini.q>span{background:repeating-linear-gradient(135deg,#d9a58c,#d9a58c 6px,#efe0d6 6px,#efe0d6 12px)}
+.lp-row{margin:8px 0}
+.lp-head{display:flex;justify-content:space-between;font-size:12px;margin-bottom:3px;gap:10px}
+.lp-head span:last-child{color:#6b665c;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 </head>
 <body>
@@ -61,6 +68,7 @@
 </nav>
 </header>
 <main>
+<div id="live-list" style="margin:0 0 12px;padding:10px 12px;border:1px solid #d8d0c2;background:#fff"></div>
   <div class="row"><div id="status" class="status">选择一本书后开始。</div></div>
   <div class="row" id="progress-row" style="display:none;flex-direction:column;align-items:stretch;gap:8px">
     <div style="display:flex;align-items:center;gap:12px">
@@ -163,7 +171,9 @@ function renderMarkdown(markdown) {
       continue;
     }
     closeTable();
-    if (/^#\s/.test(line)) { out.push(`<h1>${inline(line.replace(/^#\s/, ''))}</h1>`); continue; }
+    if (/^#\s/.test(line)) { out.push(`<h1>${inline(line.replace(/^#\s/, ''))}</h1>
+
+`); continue; }
     if (/^##\s/.test(line)) { out.push(`<h2>${inline(line.replace(/^##\s/, ''))}</h2>`); continue; }
     if (/^###\s/.test(line)) { out.push(`<h3>${inline(line.replace(/^###\s/, ''))}</h3>`); continue; }
     if (/^>\s?/.test(line)) { out.push(`<blockquote>${inline(line.replace(/^>\s?/, ''))}</blockquote>`); continue; }
@@ -332,6 +342,47 @@ loadSystemStatus(); setInterval(loadSystemStatus, 15000);
     setStatus(e.message, true);
   }
 })();
+
+/* ===== 真实进度 ===== */
+var LIVE_URL = location.protocol+'//'+location.hostname+':8010/live';
+function pFmtSec(s){if(s==null||isNaN(s))return '';s=Math.max(0,Math.round(s));
+  if(s<60)return s+'s';var m=Math.floor(s/60),h=Math.floor(m/60);
+  if(h>0)return h+'h'+String(m%60).padStart(2,'0')+'m';
+  return m+'m'+String(s%60).padStart(2,'0')+'s';}
+async function loadLive(){
+  var box=document.getElementById('live-list');
+  if(!box)return;
+  var d;
+  try{ d=await (await fetch(LIVE_URL,{cache:'no-store'})).json(); }
+  catch(e){ box.innerHTML='<div class="small" style="color:#b8342a">进度服务未响应</div>'; return; }
+  var out=[];
+  function push(label,done,total,note,doneFlag){
+    var known=total>0,w=known?Math.min(100,done*100/total):100;
+    out.push('<div class="lp-row"><div class="lp-head"><span>'+label+'</span><span>'
+      +(known?(done+'/'+total+' · '+Math.round(w)+'%'):'进行中')+(note?' · '+note:'')
+      +'</span></div><div class="lp-mini'+(known?'':' q')+'"><span style="width:'+w+'%"></span></div></div>');
+  }
+  (d.books||[]).forEach(function(b){
+    if(!b.stage&&!b.job_status)return;
+    var st=b.stages||{},a=st.annotate||{},e=st.embed||{};
+    push('#'+b.id+' 深度标注',a.done||0,a.total||0,
+      (a.failed?'失败'+a.failed:'')+(b.eta_seconds?' 余'+pFmtSec(b.eta_seconds):''));
+    push('#'+b.id+' 向量化',e.done||0,e.total||0,'');
+  });
+  (d.longform||[]).forEach(function(l){
+    if(l.status==='ready')return;
+    var bad=l.idle_seconds!=null&&l.idle_seconds>900;
+    push('#'+l.book_id+' 长篇分析·'+String(l.stage||''),l.done||0,l.total||0,
+      (l.failed?'失败批'+l.failed+'; ':'')+(bad?'已停'+pFmtSec(l.idle_seconds):'运行中'));
+  });
+  (d.distill||[]).forEach(function(x){
+    if(x.status==='ready')return;
+    push('#'+x.book_id+' 全书蒸馏'+(x.stage?'·'+x.stage:''),x.done||0,x.total||0,
+      x.status==='failed'?'失败':'');
+  });
+  box.innerHTML=out.length?out.join(''):'<div class="small" style="color:#8a8478">当前没有运行中的任务</div>';
+}
+loadLive();setInterval(loadLive,3000);
 </script>
 </body>
 </html>
