@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：246 · 总大小：13.7 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：250 · 总大小：13.8 MB
 
 ```text
 
@@ -12,6 +12,8 @@
   .gitignore                                                                    142 B
   AGENTS.md                                                                    4313 B
   Dockerfile                                                                    594 B
+  DDSH_Cachelogsauto-orchestrator.pid                                         6 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                407 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -125,7 +127,7 @@
   app/services/splitter.py                                                     2544 B
   app/services/style_fingerprint.py                                           10585 B
   app/services/style_signature.py                                              4601 B
-  app/services/tagger.py                                                       3842 B
+  app/services/tagger.py                                                       6420 B
   app/services/writing_reference.py                                            8229 B
   app/utils/__init__.py                                                           0 B
   app/utils/epub.py                                                            6618 B
@@ -134,6 +136,7 @@
   app/utils/text_encoding.py                                                   3673 B
 
 [.]
+  auto_orchestrator.py                                                        24431 B
   compose.yaml                                                                 2745 B
 
 [dashboard]
@@ -158,6 +161,7 @@
   docs/prd/v3-adult-intimacy-engine.md                                         8523 B
 
 [.]
+  heal_failed.py                                                               6064 B
   keep_progress.sh                                                             1242 B
 
 [migrations]
