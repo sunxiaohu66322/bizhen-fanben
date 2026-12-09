@@ -111,7 +111,7 @@
   app/services/llm_splitter.py                                                11046 B
   app/services/longform/__init__.py                                               0 B
   app/services/longform/export.py                                             21313 B
-  app/services/longform/pipeline.py                                           39508 B
+  app/services/longform/pipeline.py                                           39802 B
   app/services/longform/schema.py                                             10373 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              8371 B
