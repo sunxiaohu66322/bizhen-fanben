@@ -140,7 +140,7 @@ class Settings(BaseSettings):
     distill_llm_api_key: SecretStr = SecretStr("")
 
     # 长篇文学分析（longform）：真实 Token 预算 + 递归汇总
-    longan_max_input_tokens: int = Field(default=4096, ge=512, le=200000)
+    longan_max_input_tokens: int = Field(default=8000, ge=512, le=200000)
     longan_max_output_tokens: int = Field(default=2000, ge=256, le=32000)
     longan_safety_margin: float = Field(default=0.15, ge=0.0, le=0.4)
     longan_temperature: float = Field(default=0.25, ge=0.0, le=1.5)

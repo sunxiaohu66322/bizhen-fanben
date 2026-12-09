@@ -114,7 +114,7 @@
   app/services/longform/pipeline.py                                           39508 B
   app/services/longform/schema.py                                             10373 B
   app/services/longform/splitter.py                                            8427 B
-  app/services/longform/tokens.py                                              7942 B
+  app/services/longform/tokens.py                                              8371 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B

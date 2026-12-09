@@ -34,9 +34,17 @@ def llama_root(base_url: str) -> str:
 
 
 def estimate_tokens(text: str) -> int:
+    """按实测比例估算 Token。
+
+    _CJK_PER_TOKEN / _ASCII_PER_TOKEN 的单位是"每个 Token 对应多少字符"，
+    所以 Token 数 = 字符数 x 该比例。旧版写成了除法，把中文高估了约 3 倍
+    （实测 839 字正文被估成 1882 tok，实际约 490 tok），导致批次被切成
+    应有大小的 1/3，批次数翻数倍，每批都要重付一次完整的 JSON 输出开销。
+    """
+
     cjk = sum(1 for char in text if "\u3400" <= char <= "\u9fff" or "\uf900" <= char <= "\uffef")
     other = max(0, len(text) - cjk)
-    return max(1, math.ceil(cjk / _CJK_PER_TOKEN + other / _ASCII_PER_TOKEN))
+    return max(1, math.ceil(cjk * _CJK_PER_TOKEN + other * _ASCII_PER_TOKEN))
 
 
 class TokenCounter:
@@ -188,7 +196,7 @@ def usable_prompt_budget(
     max_input_tokens: int,
     max_output_tokens: int,
     safety_margin: float,
-    overhead_tokens: int = 220,
+    overhead_tokens: int = 900,
 ) -> dict[str, int]:
     """按上下文、输出预留与安全余量算出本批可用的正文 Token 预算。"""
 
