@@ -123,7 +123,7 @@
   app/services/retriever.py                                                   10270 B
   app/services/run_log.py                                                      3684 B
   app/services/scene_quality.py                                                9969 B
-  app/services/schema.py                                                       2785 B
+  app/services/schema.py                                                       2810 B
   app/services/sparse.py                                                       1885 B
   app/services/splitter.py                                                     2544 B
   app/services/style_fingerprint.py                                           10585 B
