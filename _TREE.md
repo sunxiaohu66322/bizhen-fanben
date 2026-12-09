@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：250 · 总大小：13.8 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：251 · 总大小：13.8 MB
 
 ```text
 
@@ -12,8 +12,9 @@
   .gitignore                                                                    142 B
   AGENTS.md                                                                    4313 B
   Dockerfile                                                                    594 B
+  DDSH_Cachelogsauto-orchestrator.heal.json                                  54 B
   DDSH_Cachelogsauto-orchestrator.pid                                         6 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                407 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                568 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
