@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：255 · 总大小：13.9 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：256 · 总大小：13.9 MB
 
 ```text
 
@@ -160,6 +160,7 @@
   docs/longform-acceptance.md                                                 15280 B
   docs/longform-audit.md                                                       6864 B
   docs/longform-rewrite-gap.md                                                 9099 B
+  docs/longform-v2.md                                                          3299 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B
