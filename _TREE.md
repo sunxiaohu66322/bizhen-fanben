@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                827 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                932 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -49,7 +49,7 @@
   app/api/routes/__init__.py                                                      0 B
   app/api/routes/assemble.py                                                   5178 B
   app/api/routes/books.py                                                     15187 B
-  app/api/routes/chain_page.py                                                 2822 B
+  app/api/routes/chain_page.py                                                 6313 B
   app/api/routes/direct_query.py                                               2484 B
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
@@ -113,7 +113,7 @@
   app/services/embedder.py                                                     3999 B
   app/services/fusion.py                                                       1285 B
   app/services/index_worker.py                                                10864 B
-  app/services/indexer.py                                                     25181 B
+  app/services/indexer.py                                                     28527 B
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                12038 B
   app/services/longform/__init__.py                                               0 B
@@ -159,7 +159,7 @@
   dashboard/cards.html                                                         7858 B
   dashboard/chain.html                                                        10050 B
   dashboard/distill.html                                                      17884 B
-  dashboard/index.html                                                       108629 B
+  dashboard/index.html                                                       109564 B
   dashboard/longform.html                                                     48272 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B

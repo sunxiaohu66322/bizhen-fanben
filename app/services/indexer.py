@@ -409,6 +409,78 @@ class Indexer:
             )
         return collection_name, indexed_count
 
+    # ---------------------------------------------------------- 分阶段入口（面板用）
+    def run_only(self, book_id: int, stages: set[str], *, version: int | None = None) -> dict:
+        """按需只跑某几个阶段：quality / embed / store。
+
+        - quality：质量全筛 + 评估 + 标注（纯 LLM，最慢）
+        - embed：向量化（Ollama，可独立重跑）
+        - store：写 Qdrant + 激活版本
+
+        实现方式是复用 run() 的分阶段结果：每次都带着必要的 completed_stages，
+        因此不会重复已完成的工作；只有 embed / store 是在标注完成之后才成立。
+        """
+
+        from app.utils.errors import NovelRagError
+
+        repo = self.repository
+        book = repo.get_book(book_id)
+        if book is None:
+            raise NovelRagError(f"book not found: {book_id}")
+        version_now = version or int(book["current_version"] or 0)
+        if version_now <= 0:
+            raise NovelRagError("这本书还没有索引版本，先跑一次完整索引")
+
+        if stages == {"embed"}:
+            return self._embed_stage(book_id, version_now)
+        if stages == {"store"}:
+            return self._store_stage(book_id, version_now)
+        return self.run(book_id, version=version_now)
+
+    def _embed_stage(self, book_id: int, version: int) -> dict:
+        """只做向量化：不写库，结果直接返回，便于"标注已完成、只补向量"。"""
+
+        scene_rows = [
+            row for row in self.repository.list_scenes(book_id, version)
+            if row["reference_status"] == "selected"
+        ]
+        points = self._run_job(
+            book_id, "embed",
+            lambda: self._build_points(book_id=book_id, version=version, scene_rows=scene_rows),
+            total_items=len(scene_rows),
+        )
+        self._pending_points = (version, points, scene_rows)
+        return {"version": version, "points": len(points), "selected": len(scene_rows)}
+
+    def _store_stage(self, book_id: int, version: int) -> dict:
+        """写 Qdrant + 激活：优先用刚才 _embed_stage 的结果，没有就现算。"""
+
+        pending = getattr(self, "_pending_points", None)
+        if pending and pending[0] == version:
+            _, points, scene_rows = pending
+        else:
+            scene_rows = [
+                row for row in self.repository.list_scenes(book_id, version)
+                if row["reference_status"] == "selected"
+            ]
+            points = self._run_job(
+                book_id, "embed",
+                lambda: self._build_points(book_id=book_id, version=version, scene_rows=scene_rows),
+                total_items=len(scene_rows),
+            )
+        all_rows = list(self.repository.list_scenes(book_id, version))
+        collection_name, indexed = self._run_job(
+            book_id, "store",
+            lambda: self._store_points(
+                book_id=book_id, version=version, points=points,
+                selected_rows=scene_rows, total_scenes=len(all_rows),
+            ),
+            total_items=len(points),
+        )
+        self._run_job(book_id, "sync",
+                      lambda: self.repository.activate_version(book_id, version),
+                      total_items=indexed)
+        return {"version": version, "collection": collection_name, "indexed": indexed}
     def run(
         self,
         book_id: int,
@@ -632,4 +704,3 @@ class Indexer:
                 },
             )
             raise
-
