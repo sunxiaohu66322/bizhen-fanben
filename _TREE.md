@@ -122,7 +122,7 @@
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    28936 B
-  app/services/longform/pipeline.py                                           48784 B
+  app/services/longform/pipeline.py                                           49010 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27147 B
