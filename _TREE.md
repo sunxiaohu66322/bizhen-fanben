@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：251 · 总大小：13.8 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：255 · 总大小：13.9 MB
 
 ```text
 
@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                572 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                696 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -54,7 +54,8 @@
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
   app/api/routes/library.py                                                    9388 B
-  app/api/routes/longform.py                                                  18656 B
+  app/api/routes/longform.py                                                  18661 B
+  app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/prompts.py                                                     905 B
@@ -77,7 +78,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  5137 B
+  app/main.py                                                                  5231 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -85,8 +86,9 @@
   app/prompts/assembly/v1.py                                                   3432 B
   app/prompts/intimacy/__init__.py                                               78 B
   app/prompts/intimacy/v1.py                                                   6734 B
-  app/prompts/longform/__init__.py                                               53 B
+  app/prompts/longform/__init__.py                                              317 B
   app/prompts/longform/v1.py                                                   9771 B
+  app/prompts/longform/v2.py                                                  18744 B
   app/prompts/query_parsing/v1.py                                               413 B
   app/prompts/reference_evaluation/v1.py                                       2107 B
   app/prompts/rerank/__init__.py                                                 68 B
@@ -110,9 +112,10 @@
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                11046 B
   app/services/longform/__init__.py                                               0 B
-  app/services/longform/export.py                                             21313 B
-  app/services/longform/pipeline.py                                           39802 B
-  app/services/longform/schema.py                                             10373 B
+  app/services/longform/export.py                                             21306 B
+  app/services/longform/outline_service.py                                    26553 B
+  app/services/longform/pipeline.py                                           40677 B
+  app/services/longform/schema.py                                             23219 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              8371 B
   app/services/multi_search.py                                                15569 B
@@ -144,7 +147,7 @@
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      17884 B
   dashboard/index.html                                                       108409 B
-  dashboard/longform.html                                                     18463 B
+  dashboard/longform.html                                                     28977 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
 
@@ -156,6 +159,7 @@
   docs/distillation.md                                                         5057 B
   docs/longform-acceptance.md                                                 15280 B
   docs/longform-audit.md                                                       6864 B
+  docs/longform-rewrite-gap.md                                                 9099 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B
