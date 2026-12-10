@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：272 · 总大小：14.1 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：273 · 总大小：14.1 MB
 
 ```text
 
@@ -178,6 +178,7 @@
   docs/longform-v3.2-chain.md                                                  4416 B
   docs/longform-v3.md                                                          6937 B
   docs/longform.md                                                             8452 B
+  docs/model-load-and-truncation-20261211.md                                   4813 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B
   docs/prd/v3-adult-intimacy-engine.md                                         8523 B
