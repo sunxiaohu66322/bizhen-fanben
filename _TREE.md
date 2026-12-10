@@ -147,7 +147,7 @@
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      17884 B
   dashboard/index.html                                                       108409 B
-  dashboard/longform.html                                                     28977 B
+  dashboard/longform.html                                                     28904 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
 
