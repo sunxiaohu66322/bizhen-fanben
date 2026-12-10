@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：270 · 总大小：14.0 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：266 · 总大小：14.0 MB
 
 ```text
 
@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                696 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                689 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -55,7 +55,7 @@
   app/api/routes/intimacy.py                                                   3753 B
   app/api/routes/library.py                                                    9388 B
   app/api/routes/longform.py                                                  19362 B
-  app/api/routes/longform_cards.py                                            21547 B
+  app/api/routes/longform_cards.py                                            21551 B
   app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/longform_rewrite.py                                           9435 B
   app/api/routes/multi_search.py                                               4765 B
@@ -119,13 +119,13 @@
   app/services/longform/compact.py                                             3503 B
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
-  app/services/longform/outline_service.py                                    26553 B
-  app/services/longform/pipeline.py                                           36352 B
+  app/services/longform/outline_service.py                                    27443 B
+  app/services/longform/pipeline.py                                           42072 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27147 B
   app/services/longform/splitter.py                                            8427 B
-  app/services/longform/tokens.py                                              9119 B
+  app/services/longform/tokens.py                                              9187 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B
@@ -152,18 +152,13 @@
   compose.yaml                                                                 2745 B
 
 [dashboard]
-  dashboard/._lf_apply.py                                                      2169 B
-  dashboard/._lf_bind.js                                                       5041 B
-  dashboard/._lf_block.html                                                    4139 B
-  dashboard/._lf_script.js                                                    19016 B
-  dashboard/aa-lf-smoke.js                                                     8367 B
+  dashboard/aa-lf-smoke.js                                                     9635 B
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      17884 B
   dashboard/index.html                                                       108409 B
   dashboard/longform.html                                                     47385 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
-  dashboard/zz-lf-selfcheck.js                                                 3792 B
 
 [.]
   deploy.sh                                                                     354 B
@@ -175,6 +170,7 @@
   docs/longform-audit.md                                                       6864 B
   docs/longform-rewrite-gap.md                                                 9099 B
   docs/longform-v2.md                                                          3299 B
+  docs/longform-v3.md                                                          6937 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
   docs/prd/novel-rag-prd-v0.9.md                                              40336 B

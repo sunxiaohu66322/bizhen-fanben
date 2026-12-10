@@ -60,13 +60,19 @@ const makeNode = (id) => {
     remove() {},
     setAttribute(k, v) { this.attrs[k] = v; },
     getAttribute(k) { return this.attrs[k]; },
+    get href() { return this._href || ''; },
+    set href(v) { this._href = String(v); },
+    get value() { return this._value === undefined ? '' : String(this._value); },
+    set value(v) { this._value = String(v); },
+    get title() { return this._title || ''; },
+    set title(v) { this._title = String(v); },
     get textContent() { return this._text; },
     set textContent(v) { this._text = String(v); this._html = ''; },
     get innerHTML() { return this._html; },
     set innerHTML(v) { this._html = String(v); this._text = ''; },
     querySelector(sel) { return makeNode('q:' + sel); },
-    querySelectorAll() { return []; },
-    appendChild() {}, onchange: null, onclick: null, disabled: false, value: '', href: '', title: '',
+    qsa2() { return []; },
+    appendChild() {}, onchange: null, onclick: null, disabled: false, title: '',
   };
   return node;
 };
@@ -85,8 +91,12 @@ const document = {
   },
 };
 
+document.getElementById('book').tagName = 'select';
+document.getElementById('beats-chapter').tagName = 'select';
+
 const log = [];
 const fakeFetch = async (url, options) => {
+  global.setTimeout(function () { if (fakeFetch.boom) throw fakeFetch.boom; }, 0);
   const p = String(url).replace(/^https?:\/\/[^/]+/, '').split('?')[0];
   log.push((options && options.method ? options.method + ' ' : 'GET ') + p);
   if (String(url).indexOf(':8010') !== -1) throw new Error('live down');
@@ -95,12 +105,12 @@ const fakeFetch = async (url, options) => {
     if (typeof body === 'string') return { ok: true, status: 200, text: async () => body, json: async () => JSON.parse(body) };
     return { ok: true, status: 200, text: async () => JSON.stringify(body), json: async () => body };
   }
-  return { ok: false, status: 409, text: async () => '{"detail":"还没有生成"}', json: async () => ({ detail: '还没有生成' }) };
+  return { ok: false, status: 409, text: async () => '{"detail":"no"}', json: async () => ({ detail: 'no' }) };
 };
 
 const errors = [];
 const sandbox = {
-  document, fetch: fakeFetch, console,
+  document, fetch: fakeFetch, console, process,
   setTimeout: () => 1, setInterval: () => 1, clearInterval: () => {}, clearTimeout: () => {},
   localStorage: { getItem: () => null, setItem: () => {} },
   navigator: { clipboard: { writeText: async () => {} } },
@@ -111,13 +121,18 @@ const sandbox = {
 sandbox.window = sandbox;
 vm.createContext(sandbox);
 
-const sleep = (ms) => new Promise((r) => global.setTimeout(r, ms));
+const rt = global.setTimeout;
+const sleep = (ms) => new Promise((r) => rt(r, ms));
 
 (async () => {
-  try { vm.runInContext(js, sandbox, { filename: 'longform.html' }); }
-  catch (err) { errors.push('boot: ' + err.message); }
+  try { vm.runInContext(js, sandbox, { filename: 'longform.html' }); } catch (err) { errors.push('boot: ' + err.message); console.log('BOOTERR', err.stack.split('\n').slice(0,3).join(' | ')); }
 
-  await new Promise((r) => global.setTimeout(r, 400)); console.log("APPENDLOG", JSON.stringify(appendLog.slice(0,5)));console.log("SYSBAR", document.getElementById("sysbar").textContent, "BOOKHTML", document.getElementById("book").innerHTML.length);console.log("TRACE", JSON.stringify(log.slice(0,6)), JSON.stringify(document.getElementById("book").value), JSON.stringify(sandbox.runId));
+  console.log('ST before', JSON.stringify(document.getElementById('structure-status')._text));
+  process.on('unhandledRejection', (e) => { console.log('UNHANDLED', e && e.message, e && e.stack && e.stack.split('\n').slice(0,3).join(' | ')); });
+  sandbox.loadModel(); await sandbox.loadBooks(); await sleep(400); if (0) console.log("APPENDLOG", JSON.stringify(appendLog.slice(0,5)));console.log("SYSBAR", document.getElementById("sysbar").textContent, "BOOKHTML", document.getElementById("book").innerHTML.length);console.log("TRACE", JSON.stringify(log.slice(0,6)), JSON.stringify(document.getElementById("book").value), JSON.stringify(sandbox.runId));
+  console.log('ST after', JSON.stringify(document.getElementById('structure-status')._text));
+  try { const r = await sandbox.getJson('/longform/runs/11/outline'); console.log('DIRECT STATUS OK', Object.keys(r).join(',')); } catch (e) { console.log('DIRECT ERR', e.message); }
+  try { await sandbox.loadStructure(); console.log('MANUAL loadStructure OK'); } catch (e) { console.log('MANUAL ERR', e.message, (e.stack||'').split('\n').slice(0,3).join(' | ')); }
   const node = (n) => document.getElementById(n);
   const check = [];
 
