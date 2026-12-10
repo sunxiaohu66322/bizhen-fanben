@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：266 · 总大小：14.0 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：267 · 总大小：14.0 MB
 
 ```text
 
@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                689 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                696 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -119,7 +119,7 @@
   app/services/longform/compact.py                                             3503 B
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
-  app/services/longform/outline_service.py                                    27443 B
+  app/services/longform/outline_service.py                                    28936 B
   app/services/longform/pipeline.py                                           47171 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
@@ -170,6 +170,7 @@
   docs/longform-audit.md                                                       6864 B
   docs/longform-rewrite-gap.md                                                 9099 B
   docs/longform-v2.md                                                          3299 B
+  docs/longform-v3.1.md                                                        4587 B
   docs/longform-v3.md                                                          6937 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
