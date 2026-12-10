@@ -55,7 +55,7 @@
   app/api/routes/intimacy.py                                                   3753 B
   app/api/routes/library.py                                                    9388 B
   app/api/routes/longform.py                                                  19362 B
-  app/api/routes/longform_cards.py                                            21551 B
+  app/api/routes/longform_cards.py                                            21441 B
   app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/longform_rewrite.py                                           9435 B
   app/api/routes/multi_search.py                                               4765 B
@@ -69,7 +69,7 @@
   app/clients/llm_client.py                                                   19133 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
-  app/config.py                                                                8104 B
+  app/config.py                                                                8255 B
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
   app/db/intimacy_repo.py                                                      6410 B
@@ -120,7 +120,7 @@
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    27443 B
-  app/services/longform/pipeline.py                                           41816 B
+  app/services/longform/pipeline.py                                           47171 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27147 B
@@ -156,7 +156,7 @@
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      17884 B
   dashboard/index.html                                                       108409 B
-  dashboard/longform.html                                                     47385 B
+  dashboard/longform.html                                                     48272 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
 

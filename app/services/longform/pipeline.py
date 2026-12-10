@@ -297,6 +297,62 @@ class LongformPipeline:
         })
         return result, prompt_tokens, completion_tokens, tps, elapsed
 
+    def render_text(self, *, system: str, user: str, max_tokens: int,
+                    temperature: float, kind: str = "text") -> str:
+        """要正文（Markdown / 散文）时用它：不要求 JSON，也不做 JSON 解析。
+
+        `_call` 走的是 request_json_with_options，模型一旦写出带引号/换行的长文本，
+        JSON 就解析失败——人物卡、复写正文都属于这类。这里直接读 content。
+        """
+
+        client = getattr(self.llm, "primary", self.llm)
+        base_url = str(getattr(client, "base_url", "") or (self.endpoint.get("root") or "") + "/v1").rstrip("/")
+        endpoint = base_url + "/chat/completions" if base_url.endswith("/v1") else base_url + "/v1/chat/completions"
+        model = getattr(client, "model", None) or self.endpoint.get("model") or self.settings.llm_model
+        api_key = ""
+        try:
+            api_key = client.api_key or ""
+        except Exception:  # noqa: BLE001
+            api_key = ""
+        payload = {
+            "model": model,
+            "messages": [{"role": "system", "content": system}, {"role": "user", "content": user}],
+            "temperature": temperature, "max_tokens": max_tokens,
+            "chat_template_kwargs": {"enable_thinking": False},
+        }
+        headers = {"Content-Type": "application/json"}
+        if api_key:
+            headers["Authorization"] = f"Bearer {api_key}"
+        event = {"phase": "start", "kind": kind, "endpoint": self.endpoint.get("root"),
+                 "model": model, "max_tokens": max_tokens}
+        model_log.record(self._converted_dir(), event)
+        started = time.monotonic()
+        try:
+            with httpx.Client(timeout=float(self.settings.llm_timeout_seconds)) as http:
+                response = http.post(endpoint, json=payload, headers=headers)
+                response.raise_for_status()
+                body = response.json()
+            message = (body.get("choices") or [{}])[0].get("message") or {}
+            content = message.get("content") or ""
+            if not str(content).strip():
+                content = message.get("reasoning_content") or ""
+        except Exception as exc:  # noqa: BLE001
+            model_log.record(self._converted_dir(), {
+                **event, "phase": "error", "elapsed_ms": int((time.monotonic() - started) * 1000),
+                "error": str(exc)[:600], "error_type": type(exc).__name__,
+            })
+            raise StorageError(f"LLM text request failed: {exc}") from exc
+        elapsed = int((time.monotonic() - started) * 1000)
+        text_value = str(content).strip()
+        if not text_value:
+            raise StorageError("LLM returned empty text")
+        model_log.record(self._converted_dir(), {
+            **event, "phase": "done", "ok": True, "elapsed_ms": elapsed,
+            "completion_tokens": self.counter.count(text_value),
+            "tps": round(self.counter.count(text_value) / max(0.001, elapsed / 1000), 2),
+        })
+        return text_value
+
     def _control(self, run_id: int) -> str:
         current = self.repo.get_run(run_id) or {}
         return str(current.get("status") or "running")
@@ -436,6 +492,13 @@ class LongformPipeline:
                 return
             self.repo.set_status(run_id, "running", stage="l3")
             self._l3_stage(run_id)
+            # 大纲与长篇分析一体输出：分析完了，大纲自动落地，不需要再点一次
+            if self._wait_if_paused(run_id) == "running":
+                self.repo.set_status(run_id, "running", stage="outline")
+                self._outline_stage(run_id)
+            if self._wait_if_paused(run_id) == "running":
+                self.repo.set_status(run_id, "running", stage="beats")
+                self._auto_beats_stage(run_id)
             self.repo.refresh_counters(run_id)
             self.repo.set_status(run_id, "completed", stage="done", finished=True)
             run_log.log_event("info", "长篇分析完成", run_id=run_id, book_id=run["book_id"])
@@ -713,6 +776,40 @@ class LongformPipeline:
                 for item in (result.get(key) or [])[:6]:
                     out.append("｜".join(str(v) for v in item.values() if v))
         return "\n".join(out)[:3000]
+
+    # ------------------------------------------------------- 大纲 / 细纲自动产出
+    def _outline_stage(self, run_id: int) -> None:
+        """用已完成的批次 + L3 直接出全书大纲；失败走兜底，绝不空转。"""
+
+        try:
+            from app.services.longform.outline_service import OutlineService
+
+            service = OutlineService(repo=self.repo, pipeline=self)
+            service.build_outline(run_id)
+            run_log.log_event("info", "大纲已自动生成", run_id=run_id)
+        except Exception as exc:  # noqa: BLE001 - 大纲失败不能拖垮整本书的完成状态
+            logger.warning("longform_outline_auto_failed", extra={"run_id": run_id, "error": str(exc)[:200]})
+            run_log.log_event("warn", f"大纲自动生成失败：{str(exc)[:200]}", run_id=run_id)
+
+    def _auto_beats_stage(self, run_id: int) -> None:
+        """先出前 N 章细纲（默认 3 章），其余可在页面按章补；N=0 表示不自动出。"""
+
+        limit = int(getattr(self.settings, "longan_auto_beats_chapters", 3) or 3)
+        if limit <= 0:
+            return
+        try:
+            from app.services.longform.outline_service import OutlineService
+
+            service = OutlineService(repo=self.repo, pipeline=self)
+            chapters, _ = service.chapters(run_id)
+            wanted = [int(c.get("chapter") or 0) for c in chapters[:limit]]
+            if not wanted:
+                return
+            service.build_beats(run_id, chapters_filter=wanted)
+            run_log.log_event("info", f"细纲已自动生成前 {len(wanted)} 章", run_id=run_id)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("longform_beats_auto_failed", extra={"run_id": run_id, "error": str(exc)[:200]})
+            run_log.log_event("warn", f"细纲自动生成失败：{str(exc)[:200]}", run_id=run_id)
 
     # ---------------------------------------------------------------- L3
     def _l3_stage(self, run_id: int) -> None:
