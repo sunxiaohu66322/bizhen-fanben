@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：256 · 总大小：13.9 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：270 · 总大小：14.0 MB
 
 ```text
 
@@ -54,8 +54,10 @@
   app/api/routes/health.py                                                     2246 B
   app/api/routes/intimacy.py                                                   3753 B
   app/api/routes/library.py                                                    9388 B
-  app/api/routes/longform.py                                                  18661 B
+  app/api/routes/longform.py                                                  19362 B
+  app/api/routes/longform_cards.py                                            21547 B
   app/api/routes/longform_outline.py                                          13471 B
+  app/api/routes/longform_rewrite.py                                           9435 B
   app/api/routes/multi_search.py                                               4765 B
   app/api/routes/observe.py                                                    8856 B
   app/api/routes/prompts.py                                                     905 B
@@ -64,7 +66,7 @@
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   18581 B
+  app/clients/llm_client.py                                                   19133 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
   app/config.py                                                                8104 B
@@ -78,7 +80,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  5231 B
+  app/main.py                                                                  5415 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -86,9 +88,10 @@
   app/prompts/assembly/v1.py                                                   3432 B
   app/prompts/intimacy/__init__.py                                               78 B
   app/prompts/intimacy/v1.py                                                   6734 B
-  app/prompts/longform/__init__.py                                              317 B
+  app/prompts/longform/__init__.py                                              271 B
   app/prompts/longform/v1.py                                                   9771 B
   app/prompts/longform/v2.py                                                  18744 B
+  app/prompts/longform/v3.py                                                  25109 B
   app/prompts/query_parsing/v1.py                                               413 B
   app/prompts/reference_evaluation/v1.py                                       2107 B
   app/prompts/rerank/__init__.py                                                 68 B
@@ -112,12 +115,17 @@
   app/services/intimacy_research.py                                           13931 B
   app/services/llm_splitter.py                                                11046 B
   app/services/longform/__init__.py                                               0 B
+  app/services/longform/character_cards.py                                     6524 B
+  app/services/longform/compact.py                                             3503 B
   app/services/longform/export.py                                             21306 B
+  app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    26553 B
-  app/services/longform/pipeline.py                                           40677 B
-  app/services/longform/schema.py                                             23219 B
+  app/services/longform/pipeline.py                                           36352 B
+  app/services/longform/pipeline_spec.py                                       5203 B
+  app/services/longform/rewrite_service.py                                    26115 B
+  app/services/longform/schema.py                                             27147 B
   app/services/longform/splitter.py                                            8427 B
-  app/services/longform/tokens.py                                              8371 B
+  app/services/longform/tokens.py                                              9119 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B
@@ -144,12 +152,18 @@
   compose.yaml                                                                 2745 B
 
 [dashboard]
+  dashboard/._lf_apply.py                                                      2169 B
+  dashboard/._lf_bind.js                                                       5041 B
+  dashboard/._lf_block.html                                                    4139 B
+  dashboard/._lf_script.js                                                    19016 B
+  dashboard/aa-lf-smoke.js                                                     8367 B
   dashboard/cards.html                                                         7858 B
   dashboard/distill.html                                                      17884 B
   dashboard/index.html                                                       108409 B
-  dashboard/longform.html                                                     28904 B
+  dashboard/longform.html                                                     47385 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
+  dashboard/zz-lf-selfcheck.js                                                 3792 B
 
 [.]
   deploy.sh                                                                     354 B
