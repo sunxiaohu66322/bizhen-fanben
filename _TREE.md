@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：272 · 总大小：14.0 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：272 · 总大小：14.1 MB
 
 ```text
 
@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                951 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                958 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -68,7 +68,7 @@
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   19344 B
+  app/clients/llm_client.py                                                   20068 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
   app/config.py                                                                8391 B
@@ -122,7 +122,7 @@
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    28936 B
-  app/services/longform/pipeline.py                                           47171 B
+  app/services/longform/pipeline.py                                           48784 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27147 B
