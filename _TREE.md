@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：269 · 总大小：14.0 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：272 · 总大小：14.0 MB
 
 ```text
 
@@ -14,7 +14,7 @@
   Dockerfile                                                                    594 B
   DDSH_Cachelogsauto-orchestrator.heal.json                                  55 B
   DDSH_Cachelogsauto-orchestrator.pid                                         4 B
-  DDSH_Cachelogsauto-orchestrator.state.json                                696 B
+  DDSH_Cachelogsauto-orchestrator.state.json                                827 B
   LICENSE                                                                      1092 B
   README.md                                                                   22651 B
   _autorun.sh                                                                  1197 B
@@ -49,6 +49,7 @@
   app/api/routes/__init__.py                                                      0 B
   app/api/routes/assemble.py                                                   5178 B
   app/api/routes/books.py                                                     15187 B
+  app/api/routes/chain_page.py                                                 2822 B
   app/api/routes/direct_query.py                                               2484 B
   app/api/routes/distillation.py                                               4085 B
   app/api/routes/health.py                                                     2246 B
@@ -81,7 +82,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  5505 B
+  app/main.py                                                                  5559 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -127,7 +128,7 @@
   app/services/longform/schema.py                                             27147 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              9187 B
-  app/services/longform_chain.py                                              12388 B
+  app/services/longform_chain.py                                              12657 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B
@@ -156,8 +157,9 @@
 [dashboard]
   dashboard/aa-lf-smoke.js                                                     9635 B
   dashboard/cards.html                                                         7858 B
+  dashboard/chain.html                                                        10050 B
   dashboard/distill.html                                                      17884 B
-  dashboard/index.html                                                       108409 B
+  dashboard/index.html                                                       108629 B
   dashboard/longform.html                                                     48272 B
   dashboard/progress_service.py                                               10447 B
   dashboard/prompts.html                                                       6641 B
@@ -173,6 +175,7 @@
   docs/longform-rewrite-gap.md                                                 9099 B
   docs/longform-v2.md                                                          3299 B
   docs/longform-v3.1.md                                                        4587 B
+  docs/longform-v3.2-chain.md                                                  4416 B
   docs/longform-v3.md                                                          6937 B
   docs/longform.md                                                             8452 B
   docs/prd/archive/novel-rag-prd-v0.8-2026-09-24.md                           88791 B
