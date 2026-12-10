@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：267 · 总大小：14.0 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：269 · 总大小：14.0 MB
 
 ```text
 
@@ -56,6 +56,7 @@
   app/api/routes/library.py                                                    9388 B
   app/api/routes/longform.py                                                  19362 B
   app/api/routes/longform_cards.py                                            21441 B
+  app/api/routes/longform_chain.py                                             3055 B
   app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/longform_rewrite.py                                           9435 B
   app/api/routes/multi_search.py                                               4765 B
@@ -66,10 +67,10 @@
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   19133 B
+  app/clients/llm_client.py                                                   19344 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
-  app/config.py                                                                8255 B
+  app/config.py                                                                8391 B
   app/db/__init__.py                                                              0 B
   app/db/distillation_repo.py                                                  6179 B
   app/db/intimacy_repo.py                                                      6410 B
@@ -80,7 +81,7 @@
   app/db/qdrant.py                                                             7989 B
   app/db/technique_repo.py                                                     8482 B
   app/logging_config.py                                                        1686 B
-  app/main.py                                                                  5415 B
+  app/main.py                                                                  5505 B
   app/mcp_guide.py                                                             4038 B
   app/mcp_server.py                                                           12809 B
   app/prompts/annotation/v1.py                                                 2198 B
@@ -113,7 +114,7 @@
   app/services/index_worker.py                                                10864 B
   app/services/indexer.py                                                     25181 B
   app/services/intimacy_research.py                                           13931 B
-  app/services/llm_splitter.py                                                11046 B
+  app/services/llm_splitter.py                                                12038 B
   app/services/longform/__init__.py                                               0 B
   app/services/longform/character_cards.py                                     6524 B
   app/services/longform/compact.py                                             3503 B
@@ -126,6 +127,7 @@
   app/services/longform/schema.py                                             27147 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              9187 B
+  app/services/longform_chain.py                                              12388 B
   app/services/multi_search.py                                                15569 B
   app/services/pipeline.py                                                    14878 B
   app/services/query_parser.py                                                 9590 B
