@@ -25,6 +25,7 @@ STAGES = (
     ("outline", "大纲"),
     ("beats", "细纲"),
     ("cards", "人物卡"),
+    ("pack", "复写包"),
     ("rewrite", "复写"),
     ("assemble", "成书"),
 )
@@ -274,26 +275,110 @@ class ChainService:
             return
         try:
             self._outline_and_beats(pipeline_id, run_id,
-                                    all_beats=bool(options.get("all_beats", False)))
+                                    all_beats=bool(options.get("all_beats", True)))
         except Exception as exc:  # noqa: BLE001
             logger.warning("chain outline/beats failed", extra={"error": str(exc)[:200]})
             self.mark(pipeline_id, step="beats", value="failed", error=str(exc)[:600])
 
-        # 人物卡 / 复写 / 成书：按选项执行（默认只到细纲）
+        # ---- 人物卡：同步生成并等它写完（不再只是排队）
         if options.get("cards", True):
             self.mark(pipeline_id, stage="cards", step="cards", value="running")
             try:
-                import httpx
+                self._cards(pipeline_id, run_id, limit=int(options.get("cards_limit", 8) or 8))
+                self.mark(pipeline_id, step="cards", value="done")
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("chain cards failed", extra={"error": str(exc)[:200]})
+                self.mark(pipeline_id, step="cards", value="failed", error=str(exc)[:600])
 
-                limit = int(options.get("cards_limit", 8) or 8)
-                resp = httpx.post(
-                    f"http://127.0.0.1:8000/api/v1/longform/runs/{run_id}/cards?limit={limit}",
-                    timeout=30,
-                )
-                self.mark(pipeline_id, step="cards",
-                          value="done" if resp.status_code == 200 else "queued")
-            except Exception as exc:  # noqa: BLE001 - 卡片失败不影响整条链
-                self.mark(pipeline_id, step="cards", value="failed", error=str(exc)[:400])
+        # ---- 复写包：大纲 + 细纲 + 文风拼成外部生成 API 的提示词包
+        self.mark(pipeline_id, stage="pack", step="pack", value="running")
+        try:
+            self._rewrite_pack(run_id)
+            self.mark(pipeline_id, step="pack", value="done")
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("chain pack failed", extra={"error": str(exc)[:200]})
+            self.mark(pipeline_id, step="pack", value="failed", error=str(exc)[:600])
 
         self.mark(pipeline_id, status="completed", stage="done", finished=True)
-        run_log.log_event("info", "一键流程完成（分析 + 大纲 + 细纲）", book_id=book_id, run_id=run_id)
+        run_log.log_event("info", "一键流程完成（索引 + 分析 + 大纲 + 细纲 + 人物卡 + 复写包）",
+                          book_id=book_id, run_id=run_id)
+
+    # ---------------------------------------------------------------- 子步骤
+    def _cards(self, pipeline_id: int, run_id: int, *, limit: int) -> None:
+        """同步跑人物卡：直接调用服务层，生成完再返回。"""
+
+        from app.api.routes.longform import build_longform_client
+        from app.api.routes.longform_cards import _card_candidates, _load_cards, _save_cards
+        from app.services.longform import schema as lf_schema
+        from app.services.longform import pipeline as lf_pipeline
+        from app.services.longform import outline_service as osvc
+        from app.prompts.longform import current as prompts
+
+        client = self._llm()
+        try:
+            pipeline = lf_pipeline.LongformPipeline(
+                engine=self.engine, settings=self.settings, llm_client=client,
+                repo=LongformRepo(self.engine),
+            )
+            service = osvc.OutlineService(repo=pipeline.repo, pipeline=pipeline)
+            candidates = _card_candidates(service, run_id)[:limit]
+            if not candidates:
+                return
+            l3 = ((pipeline.repo.get_run(run_id) or {}).get("stats") or {}).get("l3") or {}
+            style_hint = "；".join(str(x.get("finding") or "") for x in (l3.get("style") or [])[:3])[:200]
+            made = []
+            for item in candidates:
+                profile = {"name": item["name"], "role": item["role"],
+                           "identity": item["identity"], "motive": item["motive"],
+                           "chapters": item["chapters"]}
+                user = prompts.CARD_USER_TEMPLATE.format(
+                    structure=prompts.CARD_STRUCTURE,
+                    style_hint=style_hint,
+                    outline_role=f"{item['role'] or '角色'}（第 "
+                                 f"{'、'.join(map(str, item['chapters'][:12]))} 章出场）",
+                    profile=__import__("json").dumps(profile, ensure_ascii=False),
+                    quotes="\n".join(f"- {q}" for q in item["quotes"]) or "（无）",
+                )
+                try:
+                    text_value = pipeline.render_text(
+                        system=prompts.CARD_SYSTEM, user=user,
+                        max_tokens=pipeline._max_out_for(pipeline._budget(
+                            pipeline.repo.get_run(run_id) or {}), 3000, cap=6000),
+                        temperature=0.3, kind="card",
+                    )
+                    card = lf_schema.normalize_card(
+                        text_value, name=item["name"], role=item["role"] or "",
+                        identity=item["identity"] or "")
+                except Exception as exc:  # noqa: BLE001 - 单张失败走兜底
+                    fallback = lf_schema.card_from_profile(profile)
+                    fallback["error"] = str(exc)[:200]
+                    card = fallback
+                made.append(card)
+                self.mark(pipeline_id, step="cards", value="running",
+                          error=f"{len(made)}/{len(candidates)}")
+            merged = {c["name"]: c for c in _load_cards(self.settings, run_id)}
+            merged.update({c["name"]: c for c in made})
+            _save_cards(self.settings, run_id, {
+                "schemaVersion": 1, "runId": run_id,
+                "bookTitle": (self.repository.get_book(int(
+                    (self.get(pipeline_id) or {}).get("book_id") or 0)) or {}).get("title") or "",
+                "generatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                "cards": list(merged.values()),
+            })
+        finally:
+            client.close()
+
+    def _rewrite_pack(self, run_id: int) -> None:
+        from app.api.routes.longform import build_longform_client
+        from app.services.longform import outline_service as osvc
+        from app.services.longform import pipeline as lf_pipeline
+
+        client = self._llm()
+        try:
+            pipeline = lf_pipeline.LongformPipeline(
+                engine=self.engine, settings=self.settings, llm_client=client,
+                repo=LongformRepo(self.engine),
+            )
+            osvc.OutlineService(repo=pipeline.repo, pipeline=pipeline).build_rewrite_pack(run_id)
+        finally:
+            client.close()

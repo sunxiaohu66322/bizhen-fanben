@@ -22,6 +22,7 @@ from app.api.routes import (
     longform_cards,
     chain_page,
     longform_chain,
+    longform_export,
     longform_outline,
     longform_rewrite,
     multi_search,
@@ -93,6 +94,7 @@ app.include_router(longform.router, prefix=settings.api_prefix)
 app.include_router(longform_outline.router, prefix=settings.api_prefix)
 app.include_router(longform_cards.router, prefix=settings.api_prefix)
 app.include_router(longform_chain.router, prefix=settings.api_prefix)
+app.include_router(longform_export.router, prefix=settings.api_prefix)
 app.include_router(chain_page.router)
 app.include_router(longform_rewrite.router, prefix=settings.api_prefix)
 app.include_router(library.router, prefix=settings.api_prefix)
