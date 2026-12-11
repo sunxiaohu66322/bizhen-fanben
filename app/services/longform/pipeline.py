@@ -311,9 +311,20 @@ class LongformPipeline:
         elapsed = int((time.monotonic() - started) * 1000)
         completion_tokens = self.counter.count(json.dumps(result, ensure_ascii=False))
         tps = completion_tokens / (elapsed / 1000) if elapsed else 0.0
+        # 引擎自带计时时，以「纯解码速度」为准：页面上的 t/s 才不会把读 prompt 算进去
+        timings = getattr(self.llm, "last_timings", None) or getattr(
+            getattr(self.llm, "primary", None), "last_timings", None)
+        decode_tps = 0.0
+        prompt_tps = 0.0
+        if isinstance(timings, dict):
+            decode_tps = float(timings.get("predicted_per_second") or 0) or 0.0
+            prompt_tps = float(timings.get("prompt_per_second") or 0) or 0.0
+            if decode_tps:
+                tps = decode_tps
         model_log.record(self._converted_dir(), {
             **event, "phase": "done", "ok": True, "elapsed_ms": elapsed,
             "completion_tokens": completion_tokens, "tps": round(tps, 2),
+            "decode_tps": round(decode_tps, 2), "prompt_tps": round(prompt_tps, 1),
             "keys": list(result.keys())[:8] if isinstance(result, dict) else [],
         })
         return result, prompt_tokens, completion_tokens, tps, elapsed

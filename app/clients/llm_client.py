@@ -148,6 +148,8 @@ class OpenAICompatibleClient(JsonLLMClient):
             raise ValueError("LLM_MODEL is not configured")
         self._owns_client = client is None
         self.max_retries = max(0, self.settings.llm_max_retries)
+        # 最近一次响应的引擎计时（Strata / llama.cpp 都会带 timings）
+        self.last_timings: dict | None = None
         self.retry_backoff_seconds = max(
             0.0,
             self.settings.llm_retry_backoff_seconds,
@@ -304,6 +306,9 @@ class OpenAICompatibleClient(JsonLLMClient):
             else:
                 try:
                     body = response.json()
+                    if isinstance(body, dict):
+                        self.last_timings = body.get("timings") if isinstance(
+                            body.get("timings"), dict) else None
                     message = body["choices"][0]["message"]
                     content = message.get("content")
                 except (ValueError, KeyError, IndexError, TypeError) as exc:

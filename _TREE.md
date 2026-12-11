@@ -68,7 +68,7 @@
   app/api/routes/technique_cards.py                                            1770 B
   app/api/search_stream.py                                                     1370 B
   app/clients/__init__.py                                                         0 B
-  app/clients/llm_client.py                                                   20068 B
+  app/clients/llm_client.py                                                   20391 B
   app/clients/ollama_client.py                                                 4590 B
   app/clients/rerank_client.py                                                 6743 B
   app/config.py                                                                8391 B
@@ -122,7 +122,7 @@
   app/services/longform/export.py                                             21306 B
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    28936 B
-  app/services/longform/pipeline.py                                           49010 B
+  app/services/longform/pipeline.py                                           49656 B
   app/services/longform/pipeline_spec.py                                       5203 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27147 B
