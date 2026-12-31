@@ -201,6 +201,29 @@ def _status_sync() -> dict[str, Any]:
         "ready_books": 0,
         "books": [],
     }
+    # V4.1: 「configured」只说明填了地址；再实探一次本地 LLM 端点，避免端点已死却报正常。
+    status["llm_provider"] = str(getattr(settings, "llm_provider", "local") or "local")
+    status["llm_endpoint"] = {"url": str(settings.llm_base_url or ""), "reachable": None, "error": ""}
+    if settings.llm_base_url:
+        import urllib.error
+        import urllib.request
+
+        probe_url = str(settings.llm_base_url).rstrip("/") + "/models"
+        try:
+            request = urllib.request.Request(probe_url, method="GET")
+            with urllib.request.urlopen(request, timeout=4) as response:
+                status["llm_endpoint"]["reachable"] = 200 <= response.status < 300
+        except Exception as exc:  # noqa: BLE001
+            status["llm_endpoint"]["reachable"] = False
+            status["llm_endpoint"]["error"] = str(exc)[:160]
+    if status["llm_provider"] == "api" or status["llm_endpoint"]["reachable"] is False:
+        status["llm_effective"] = (
+            f"api:{getattr(settings, 'llm_anthropic_model', '')}"
+            if status["llm_provider"] == "api"
+            else f"fallback:{getattr(settings, 'llm_fallback_model', '') or 'none'}"
+        )
+    else:
+        status["llm_effective"] = str(settings.llm_model or "")
     try:
         database = PostgresDatabase.from_settings(settings)
         try:
