@@ -233,6 +233,7 @@ def build_seed_files(*, run: dict[str, Any], book: dict[str, Any], base: Path,
     files["tasks/chapter-tasks.json"] = json.dumps(
         _chapter_tasks(beats_raw, cards, quality), ensure_ascii=False, indent=2)
     files["quality-report.json"] = json.dumps(quality, ensure_ascii=False, indent=2)
+    files["README-创作种子.md"] = _readme(run, book, quality, pipeline_payload)
 
     # ---- manifest / seed.json ----
     entries = []
@@ -284,7 +285,6 @@ def build_seed_files(*, run: dict[str, Any], book: dict[str, Any], base: Path,
                                  "sha256": _sha256(seed_text.encode("utf-8"))}]
     manifest["files"] = manifest_files
     files["manifest.json"] = json.dumps(manifest, ensure_ascii=False, indent=2)
-    files["README-创作种子.md"] = _readme(run, book, quality, pipeline_payload)
     return files, seed
 
 
