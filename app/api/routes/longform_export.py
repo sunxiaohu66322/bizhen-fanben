@@ -31,6 +31,7 @@ BUNDLE_FILES = (
     ("chapters.json", "05-逐章档案.json"),
     ("slots.json", "06-刀口槽位.json"),
     ("pipeline.md", "07-复写流水线.md"),
+    ("pipeline.json", "07-复写流水线.json"),
 )
 
 
@@ -70,26 +71,22 @@ def _ensure_derived(base: pathlib.Path, repository: PostgresRepository,
 
     if not (base / "pipeline.md").is_file() and (base / "outline.json").is_file():
         try:
+            from app.db.longform_repo import LongformRepo as _Repo
             from app.services.longform import pipeline_spec
-            import json as _json
+            from app.services.longform import seed as _seed
 
-            outline = _json.loads((base / "outline.json").read_text(encoding="utf-8"))
-            beats = {}
-            if (base / "beats.json").is_file():
-                beats = _json.loads((base / "beats.json").read_text(encoding="utf-8"))
-            payload = {
-                "book": {"title": outline.get("bookTitle") or ""},
-                "run": {"id": run_id, "model": outline.get("model"),
-                        "promptVersion": outline.get("promptVersion")},
-                "style": {"summary": "", "forbidden": []},
-                "cast": [],
-                "outline": outline.get("outline") or {},
-                "chapters": [{"chapter": c.get("chapter"), "title": c.get("title"),
-                              "beats": c.get("beats") or [], "context": "", "cardRef": []}
-                             for c in (beats.get("chapters") or [])],
-                "contract": {"chapterFloor": 1800, "wordTarget": 0, "pacingUnit": "",
-                             "mustDo": []},
-            }
+            run = _Repo(repository.engine).get_run(run_id) or {}
+            book = repository.get_book(int(run["book_id"])) or {} if run else {}
+            report = (run.get("stats") or {}).get("l3") or {}
+            style = {}
+            if (base / "style-analysis.json").is_file():
+                style = json.loads((base / "style-analysis.json").read_text(encoding="utf-8"))
+            # 只用磁盘上已有产物组装：文风 / 人物 / 章节上下文取真实内容，缺的留空并如实标注
+            payload = _seed.build_pipeline_payload(
+                run=run, book=book, base=base, report=report, style=style,
+            )
+            (base / "pipeline.json").write_text(
+                json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
             (base / "pipeline.md").write_text(pipeline_spec.render_md(payload), encoding="utf-8")
         except Exception:  # noqa: BLE001
             logger.warning("export_pipeline_failed", extra={"run_id": run_id}, exc_info=True)
@@ -140,7 +137,7 @@ def export_all(
         if coverage < 0.999:
             archive.writestr(
                 f"{safe_title}/README-覆盖说明.txt",
-                f"本书覆盖率 {coverage:.1%}（{run.get('completed_batches')}/{int(0) or run.get('total_batches')} 批）。\n"
+                f"本书覆盖率 {coverage:.1%}（{run.get('completed_batches')}/{run.get('total_batches')} 批）。\n"
                 "未覆盖的章节没有进入大纲与细纲，请自行判断是否重跑。\n",
             )
             included.append("README-覆盖说明.txt")

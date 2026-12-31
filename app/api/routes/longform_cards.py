@@ -434,8 +434,7 @@ def _pipeline_payload(repository: PostgresRepository, settings: Settings, run_id
              "context": osvc.stage_context(chapters, number), "cardRef": []}
             for number in sorted(beats_by_chapter)
         ]
-        export_meta = (run.get("stats") or {}).get("export") or {}
-        style_path = Path(export_meta.get("zip") or "").parent / "style-analysis.json"
+        style_path = Path(settings.data_converted_dir) / "longform" / f"run-{run_id}" / "style-analysis.json"
         style = {}
         if style_path.is_file():
             try:

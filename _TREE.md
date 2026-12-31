@@ -31,9 +31,9 @@
   app/api/routes/library.py                                                   12789 B
   app/api/routes/live.py                                                       9349 B
   app/api/routes/longform.py                                                  19932 B
-  app/api/routes/longform_cards.py                                            21441 B
+  app/api/routes/longform_cards.py                                            21397 B
   app/api/routes/longform_chain.py                                             3545 B
-  app/api/routes/longform_export.py                                           20936 B
+  app/api/routes/longform_export.py                                           20847 B
   app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/longform_rewrite.py                                           9435 B
   app/api/routes/multi_search.py                                               4652 B
@@ -60,7 +60,7 @@
   app/db/postgres.py                                                          46938 B
   app/db/qdrant.py                                                             7762 B
   app/logging_config.py                                                        1623 B
-  app/main.py                                                                  8703 B
+  app/main.py                                                                  8791 B
   app/mcp_guide.py                                                             3953 B
   app/mcp_server.py                                                           25588 B
   app/models/ocr_v6/ppocrv6_dict.txt                                          74947 B
@@ -124,7 +124,7 @@
   app/services/longform/chapter_prep.py                                        2152 B
   app/services/longform/character_cards.py                                     6524 B
   app/services/longform/compact.py                                             3503 B
-  app/services/longform/export.py                                             24904 B
+  app/services/longform/export.py                                             26561 B
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    28936 B
   app/services/longform/pipeline.py                                           56602 B

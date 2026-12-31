@@ -391,12 +391,32 @@ def build_method_assets(
                 "guidance": item["guidance"],
                 "version": _METHOD_VERSION,
             })
-    # 模型漏掉或失败的维度用报告里的方法条目兜底，保证 12 个维度齐全
+    # 质量标记：缺证据 / 机制 / 适用条件 ⇒ provisional；连观察或迁移步骤都没有 ⇒ unavailable
+    def _mark(item: dict[str, Any]) -> dict[str, Any]:
+        if str(item.get("status") or "") in ("provisional", "unavailable"):
+            return item
+        has_core = str(item.get("observation") or "").strip() or str(item.get("transferable") or "").strip()
+        if not has_core:
+            item["status"] = "unavailable"
+        elif (str(item.get("mechanism") or "").strip()
+              and str(item.get("applicability") or "").strip()
+              and item.get("evidence")):
+            item["status"] = "verified"
+        else:
+            item["status"] = "provisional"
+        return item
+
+    # 模型漏掉或失败的维度：每个报告方法条目只用一次兜底；没有可用的就标 unavailable，
+    # 不重复填充、也不冒充已复核的有效方法。
     if missing:
         pool = [item for item in (report.get("methods") or []) if item.get("name")]
-        for index, dimension in enumerate(missing):
-            source = pool[index % len(pool)] if pool else {}
-            assets.append({
+        used = 0
+        for dimension in missing:
+            source = pool[used] if used < len(pool) else {}
+            if source:
+                used += 1
+            has_source = bool(source)
+            assets.append(_mark({
                 "schemaVersion": _SCHEMA_VERSION,
                 "assetId": str(uuid.uuid4()),
                 "analysisId": analysis_id,
@@ -406,11 +426,26 @@ def build_method_assets(
                 "mechanism": "",
                 "transferable": str(source.get("transfer") or "")[:300],
                 "applicability": "",
-                "limitations": "本条由全书报告的方法条目兜底生成，未经过方法层模型复核。",
+                "limitations": (
+                    "本条由全书报告的方法条目兜底生成，未经过方法层模型复核。"
+                    if has_source
+                    else "该维度在本 run 中没有生成结果，也没有报告方法条目可兜底。"
+                ),
                 "evidence": [],
                 "guidance": "",
+                "status": "provisional" if has_source else "unavailable",
                 "version": _METHOD_VERSION,
-            })
+            }))
+    # 同一维度多条时只留优先级最高的一条（verified > provisional > unavailable）
+    rank = {"verified": 0, "provisional": 1, "unavailable": 2}
+    best: dict[str, dict[str, Any]] = {}
+    for item in assets:
+        _mark(item)
+        key = str(item.get("dimension") or "")
+        old = best.get(key)
+        if old is None or rank.get(str(item.get("status")), 9) < rank.get(str(old.get("status")), 9):
+            best[key] = item
+    assets = list(best.values())
     order = {name: index for index, name in enumerate(dimensions)}
     assets.sort(key=lambda item: order.get(item["dimension"], 99))
     return assets
