@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：304 · 总大小：15.5 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：308 · 总大小：15.5 MB
 
 ```text
 
@@ -36,6 +36,7 @@
   app/api/routes/longform_export.py                                           20847 B
   app/api/routes/longform_outline.py                                          13471 B
   app/api/routes/longform_rewrite.py                                           9435 B
+  app/api/routes/longform_seed.py                                              5893 B
   app/api/routes/multi_search.py                                               4652 B
   app/api/routes/observe.py                                                    8637 B
   app/api/routes/oneclick.py                                                  95584 B
@@ -128,9 +129,11 @@
   app/services/longform/model_log.py                                           4295 B
   app/services/longform/outline_service.py                                    28936 B
   app/services/longform/pipeline.py                                           56602 B
-  app/services/longform/pipeline_spec.py                                       5203 B
+  app/services/longform/pipeline_spec.py                                       7842 B
+  app/services/longform/quality.py                                            10672 B
   app/services/longform/rewrite_service.py                                    26115 B
   app/services/longform/schema.py                                             27256 B
+  app/services/longform/seed.py                                               15186 B
   app/services/longform/splitter.py                                            8427 B
   app/services/longform/tokens.py                                              9187 B
   app/services/longform_chain.py                                              27214 B
@@ -287,6 +290,7 @@
   tests/test_legacy_reuse.py                                                  40685 B
   tests/test_progress_and_usage.py                                             4718 B
   tests/test_runner_pipeline.py                                                9353 B
+  tests/test_seed_quality_v41.py                                               7451 B
   tests/test_source_clean.py                                                   2482 B
   tests/test_source_locator.py                                                13680 B
   tests/test_supplement_steps.py                                               5490 B
