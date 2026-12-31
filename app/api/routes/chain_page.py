@@ -3,6 +3,7 @@
 页面 /chain，接口 /api/v1/longform/chain、/api/v1/books/{id}/chain。
 """
 
+import os
 from pathlib import Path
 
 from fastapi.responses import FileResponse
@@ -20,6 +21,10 @@ from app.config import Settings
 
 router = APIRouter(tags=["chain-page"])
 
+# 容器内 app 恒监听 8000（宿主映射成 8010），旧栈卸载后这个基址依然有效；
+# 需要换时用 INTERNAL_API_BASE 覆盖，不再写死在四处调用里。
+INTERNAL_API_BASE = os.environ.get("INTERNAL_API_BASE", "http://127.0.0.1:8000").rstrip("/")
+
 
 @router.get("/chain", include_in_schema=False)
 def chain_page() -> FileResponse:
@@ -30,6 +35,7 @@ def chain_page() -> FileResponse:
     )
 
 
+@router.post("/api/v1/books/{book_id}/chain/step/{step}")
 @router.post("/books/{book_id}/chain/step/{step}")
 def rerun_step(
     book_id: int,
@@ -59,12 +65,22 @@ def rerun_step(
     if step == "cards":
         import httpx
 
-        resp = httpx.post(f"http://127.0.0.1:8000/api/v1/longform/runs/{run_id}/cards?limit=8", timeout=30)
+        resp = httpx.post(f"{INTERNAL_API_BASE}/api/v1/longform/runs/{run_id}/cards?limit=8", timeout=30)
         return {"run_id": run_id, "step": step, "status": resp.status_code}
     if step in {"outline", "beats"}:
         import httpx
 
-        resp = httpx.post(f"http://127.0.0.1:8000/api/v1/longform/runs/{run_id}/{step}", timeout=30)
+        resp = httpx.post(f"{INTERNAL_API_BASE}/api/v1/longform/runs/{run_id}/{step}", timeout=30)
+        return {"run_id": run_id, "step": step, "status": resp.status_code}
+    if step == "pack":
+        import httpx
+
+        resp = httpx.post(f"{INTERNAL_API_BASE}/api/v1/longform/runs/{run_id}/rewrite-pack", timeout=900)
+        return {"run_id": run_id, "step": step, "status": resp.status_code}
+    if step == "export":
+        import httpx
+
+        resp = httpx.post(f"{INTERNAL_API_BASE}/api/v1/longform/runs/{run_id}/export", timeout=60)
         return {"run_id": run_id, "step": step, "status": resp.status_code}
     raise HTTPException(422, f"未知步骤：{step}")
 
@@ -157,3 +173,76 @@ def book_overview(
                   "stage": chain.get("stage"), "run_id": chain.get("run_id")},
         "timeline": timeline,
     }
+
+
+@router.get("/api/v1/longform/chain/{pipeline_id}/log")
+@router.get("/longform/chain/{pipeline_id}/log")
+def chain_log(
+    pipeline_id: int,
+    limit: int = 120,
+    repository: PostgresRepository = Depends(get_repository),
+) -> dict:
+    """一键流程的运行日志：流程状态 + 当前 run 批进度 + 运行日志行。"""
+
+    import json as _json
+
+    from sqlalchemy import text as _text
+
+    limit = max(10, min(int(limit or 120), 500))
+    with repository.engine.connect() as connection:
+        row = connection.execute(
+            _text("select * from longform_pipelines where id = :id"), {"id": pipeline_id},
+        ).mappings().first()
+        if row is None:
+            raise HTTPException(404, "pipeline not found")
+        pipeline = dict(row)
+        steps = pipeline.get("steps") or {}
+        if isinstance(steps, str):
+            try:
+                steps = _json.loads(steps)
+            except ValueError:
+                steps = {}
+        book = connection.execute(
+            _text("select id, title from books where id = :id"),
+            {"id": pipeline["book_id"]},
+        ).mappings().first() or {}
+        run = None
+        if pipeline.get("run_id"):
+            run_row = connection.execute(
+                _text(
+                    "select id, status, stage, completed_batches, total_batches, failed_batches, "
+                    "coverage, error, created_at, updated_at from longform_runs where id = :id"
+                ),
+                {"id": pipeline["run_id"]},
+            ).mappings().first()
+            if run_row:
+                run = dict(run_row)
+        logs = []
+        since = pipeline.get("created_at")
+        if since is not None:
+            rows = connection.execute(
+                _text(
+                    "select id, created_at, level, stage, message, elapsed_ms, detail "
+                    "from run_logs where created_at >= :since "
+                    "and (book_id = :b or (book_id is null and (detail->>'book_id') = :btext)) "
+                    "order by id desc limit :limit"
+                ),
+                {"since": since, "b": pipeline["book_id"], "btext": str(pipeline["book_id"]),
+                 "limit": limit},
+            ).mappings().all()
+            logs = [dict(r) for r in rows]
+    return {
+        "pipeline": {
+            "id": pipeline["id"], "book_id": pipeline["book_id"],
+            "status": pipeline["status"], "stage": pipeline["stage"],
+            "run_id": pipeline.get("run_id"), "steps": steps,
+            "error": pipeline.get("error") or "",
+            "created_at": pipeline.get("created_at"),
+            "updated_at": pipeline.get("updated_at"),
+            "finished_at": pipeline.get("finished_at"),
+        },
+        "book": {"id": book.get("id"), "title": book.get("title") or ""},
+        "run": run,
+        "logs": logs,
+    }
+

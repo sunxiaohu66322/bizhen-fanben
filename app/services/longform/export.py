@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 import zipfile
@@ -21,6 +22,7 @@ from app.clients.llm_client import JsonLLMClient, LLMRequestOptions
 from app.prompts.longform import current as prompts
 from app.services.longform import schema as lf_schema
 from app.utils.errors import StorageError
+from app.utils.text import is_chapter_title
 
 STYLE_FILE = "style-analysis.json"
 STYLE_MD = "style-analysis.md"
@@ -113,6 +115,92 @@ def _scope_block(report: dict[str, Any], run: dict[str, Any], style: dict[str, A
     return scope
 
 
+_SCALE_FORBIDDEN_RE = re.compile(r"露骨|尺度|情色|性爱|床戏|克制|含蓄|直白|身体描写|生理描写")
+_WS_RE = re.compile(r"\s+")
+
+
+def _norm_text(text: Any) -> str:
+    return _WS_RE.sub("", str(text or ""))
+
+
+def _source_for_style(book: dict[str, Any], run: dict[str, Any]) -> str:
+    for key in ("source_path", "converted_path"):
+        raw = str(book.get(key) or (run.get("source_path") if key == "source_path" else "") or "")
+        if raw and Path(raw).is_file():
+            try:
+                return Path(raw).read_text(encoding="utf-8", errors="ignore")
+            except OSError:
+                continue
+    return ""
+
+
+def _locate_excerpt(lines: list[str], excerpt: str) -> str:
+    """真实位置：按原文行找，返回「第X章，第N行」；找不到返回空串。"""
+
+    key = _norm_text(excerpt)
+    if not key:
+        return ""
+    chapter = 0
+    for number, line in enumerate(lines, 1):
+        if is_chapter_title(line):
+            chapter += 1
+        if key in _norm_text(line):
+            return f"第{max(1, chapter)}章，第{number}行"
+    return ""
+
+
+def _build_style_evidence(
+    style: dict[str, Any],
+    evidence_pool: list[dict[str, Any]] | None,
+    source_text: str,
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """证据只从「已验证的原文短句」里来，去重、可回溯；宁可少，不许编。"""
+
+    lines = source_text.splitlines() if source_text else []
+    source_flat = _norm_text(source_text)
+    seen: set[str] = set()
+    evidence: list[dict[str, Any]] = []
+    samples: list[dict[str, Any]] = []
+
+    def accept(excerpt: str, why: str, feature: str = "文风", confidence: str = "high",
+                location: str = "", as_sample: bool = True) -> None:
+        excerpt = str(excerpt or "").strip()[:200]
+        key = _norm_text(excerpt)
+        if not key or key in seen:
+            return
+        loc = _locate_excerpt(lines, excerpt) if lines else ""
+        if source_flat and not loc:
+            # 原文里找不到 = 模型编的，直接丢
+            return
+        if not loc:
+            loc = str(location or "").strip()
+            confidence = "medium" if loc and not loc.startswith("第1章，第1行") else "low"
+        seen.add(key)
+        item = {"excerpt": excerpt, "location": loc or "原文（位置未标注）",
+                "confidence": confidence, "why": str(why or "").strip()[:200]}
+        if as_sample:
+            samples.append({"excerpt": excerpt, "location": item["location"], "note": item["why"]})
+        evidence.append({"feature": feature or "文风", **item})
+
+    # 1) 先取批处理阶段逐字核对过的证据（带真实位置）
+    for item in evidence_pool or []:
+        if not isinstance(item, dict) or not item.get("verified"):
+            continue
+        accept(str(item.get("excerpt") or ""), str(item.get("supports") or item.get("why") or "批内已核对原文"),
+               feature=str(item.get("feature") or item.get("aspect") or "文风"), location=str(item.get("location") or ""))
+
+    # 2) 再用文风模型给的 evidence/samples，但要逐条回原文核对（有原文时）
+    for item in (style.get("evidence") or []) + (style.get("samples") or []):
+        if not isinstance(item, dict):
+            continue
+        accept(str(item.get("excerpt") or ""), str(item.get("why") or item.get("note") or ""),
+               feature=str(item.get("feature") or "文风"),
+               confidence=str(item.get("confidence") or "high"),
+               location=str(item.get("location") or ""))
+
+    return evidence[:12], samples[:8]
+
+
 def build_style_analysis(
     *,
     llm: JsonLLMClient,
@@ -150,6 +238,13 @@ def build_style_analysis(
         # 兜底：用全书报告里的语言判断拼出结构，不编造原文
         style = _style_from_report(report, evidence_pool)
     analysis_id = str(uuid.uuid4())
+    source_text = _source_for_style(book, run)
+    evidence_rows, sample_rows = _build_style_evidence(style, evidence_pool, source_text)
+    features = style["features"]
+    features["forbidden"] = [
+        item for item in (features.get("forbidden") or [])
+        if not _SCALE_FORBIDDEN_RE.search(str(item))
+    ]
     return {
         "schemaVersion": _SCHEMA_VERSION,
         "analysisId": analysis_id,
@@ -164,7 +259,7 @@ def build_style_analysis(
                 f"依据本机 llama.cpp 模型对原文件的分批分析生成；"
                 f"覆盖率 {report.get('coveragePercent')}%"
                 f"（{report.get('coveredChapters')}/{report.get('totalChapters')} 章）。"
-                f"证据位置为本项目记录的章节与行号。"
+                f"证据位置按原文逐条核对（第X章，第N行，行号为源文件物理行）。"
             ),
         },
         "scope": _scope_block(report, run, style),
@@ -177,24 +272,15 @@ def build_style_analysis(
         "samples": [
             {
                 "sampleId": str(uuid.uuid4()),
-                "excerpt": str(item.get("excerpt") or ""),
-                "location": str(item.get("location") or "原文（位置未标注）"),
-                "note": str(item.get("note") or ""),
+                "excerpt": item["excerpt"],
+                "location": item["location"],
+                "note": item.get("note", ""),
             }
-            for item in style["samples"] if item.get("excerpt")
+            for item in sample_rows
         ],
-        "features": style["features"],
+        "features": features,
         "conclusions": style["conclusions"],
-        "evidence": [
-            {
-                "feature": "文风",
-                "excerpt": str(item.get("excerpt") or ""),
-                "location": str(item.get("location") or ""),
-                "confidence": "medium",
-                "why": str(item.get("note") or ""),
-            }
-            for item in style["evidence"] if item.get("excerpt")
-        ],
+        "evidence": evidence_rows,
         "reportFile": STYLE_MD,
         "_analysisId": analysis_id,
     }

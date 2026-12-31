@@ -68,9 +68,12 @@ def decode_text_bytes(data: bytes) -> tuple[str, str]:
     for bom, encoding in _BOM_ENCODINGS:
         if data.startswith(bom):
             try:
-                return _normalize(data.decode(encoding)), encoding
+                text = _normalize(data.decode(encoding))
             except UnicodeDecodeError:
                 break
+            if text.strip():
+                return text, encoding
+            raise TextEncodingError("文本内容为空")
 
     # UTF-8 without a BOM.  NUL bytes are a strong sign of UTF-16/32 or binary.
     if b"\x00" not in data:
@@ -78,7 +81,7 @@ def decode_text_bytes(data: bytes) -> tuple[str, str]:
             text = _normalize(data.decode("utf-8"))
         except UnicodeDecodeError:
             text = ""
-        if text and _score(text) >= 0.20:
+        if text and text.strip() and _score(text) >= 0.20:
             return text, "utf-8"
 
     best_text = ""
@@ -96,7 +99,7 @@ def decode_text_bytes(data: bytes) -> tuple[str, str]:
         if score > best_score:
             best_text, best_encoding, best_score = text, encoding, score
 
-    if not best_text or best_score < 0.15 or "\x00" in best_text:
+    if not best_text or not best_text.strip() or best_score < 0.15 or "\x00" in best_text:
         raise TextEncodingError(
             "未能识别文本编码；请确认文件是纯文本 TXT/Markdown，"
             "或先另存为 UTF-8 / GBK 后再上传"
@@ -118,5 +121,10 @@ def transcode_text_file(path: Path) -> str:
 
 
 def read_text_file(path: Path) -> str:
-    text, _ = decode_text_bytes(path.read_bytes())
+    data = path.read_bytes()
+    if data.startswith(b"%PDF-") or path.suffix.lower() == ".pdf":
+        from app.utils.pdf_text import extract_pdf_text
+
+        return extract_pdf_text(data)
+    text, _ = decode_text_bytes(data)
     return text

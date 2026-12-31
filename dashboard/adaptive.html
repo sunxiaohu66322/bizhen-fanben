@@ -1,0 +1,522 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>自适应拆书 · 范本观察台</title>
+<style>
+  :root{--bg:#f6f3ee;--paper:#fffdf9;--ink:#2a2622;--muted:#7a7168;--line:#e3dcd2;--red:#b23a2f;--green:#2f7a4f;--amber:#a86b12;--blue:#2f5f8a;}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.6 "Microsoft YaHei","PingFang SC",system-ui,sans-serif}
+  header{background:var(--paper);border-bottom:1px solid var(--line);padding:12px 20px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;position:sticky;top:0;z-index:10}
+  header h1{font-size:17px;margin:0;letter-spacing:.5px}
+  header .sub{color:var(--muted);font-size:12px}
+  .nav{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+  .nav a{text-decoration:none}
+  .nav button{border:1px solid var(--line);background:var(--paper);padding:6px 12px;color:var(--ink);border-radius:4px;cursor:pointer}
+  main{padding:16px 20px 60px;max-width:1400px;margin:0 auto}
+  .row{display:flex;gap:12px;flex-wrap:wrap;align-items:center}
+  .card{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:12px 14px;margin-bottom:12px}
+  .card h2{font-size:14px;margin:0 0 10px;color:var(--ink);border-left:3px solid var(--red);padding-left:8px}
+  .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+  .stat{background:#faf7f2;border:1px solid var(--line);border-radius:5px;padding:8px 10px}
+  .stat .k{font-size:11px;color:var(--muted)}
+  .stat .v{font-size:18px;font-weight:600}
+  button.act{border:1px solid var(--line);background:var(--paper);padding:7px 12px;border-radius:4px;cursor:pointer;font-size:13px}
+  button.act:hover{border-color:var(--red);color:var(--red)}
+  button.act.primary{background:var(--red);color:#fff;border-color:var(--red)}
+  button.act.primary:hover{opacity:.9;color:#fff}
+  button.act.warn{border-color:var(--amber);color:var(--amber)}
+  button.act.ok{border-color:var(--green);color:var(--green)}
+  input,select,textarea{border:1px solid var(--line);background:#fff;border-radius:4px;padding:6px 8px;font:inherit;color:var(--ink)}
+  textarea{width:100%;min-height:70px;resize:vertical}
+  label{font-size:12px;color:var(--muted)}
+  table{width:100%;border-collapse:collapse;font-size:12.5px}
+  th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
+  th{color:var(--muted);font-weight:500}
+  .pill{display:inline-block;padding:1px 7px;border-radius:10px;font-size:11px;border:1px solid var(--line);background:#faf7f2}
+  .pill.running,.pill.pending{color:var(--blue);border-color:var(--blue)}
+  .pill.completed,.pill.applied,.pill.supported,.pill.source_verified{color:var(--green);border-color:var(--green)}
+  .pill.failed,.pill.needs_review,.pill.disputed,.pill.apply_failed{color:var(--red);border-color:var(--red)}
+  .pill.paused,.pill.pending_approval,.pill.provisional{color:var(--amber);border-color:var(--amber)}
+  pre.diff{background:#1f1c19;color:#e8e2d8;padding:10px;border-radius:5px;overflow:auto;max-height:360px;font-size:12px;white-space:pre-wrap}
+  .muted{color:var(--muted);font-size:12px}
+  .toast{position:fixed;right:18px;bottom:18px;background:#2a2622;color:#fff;padding:10px 14px;border-radius:5px;font-size:13px;opacity:0;transition:opacity .2s;max-width:520px;z-index:99}
+  .toast.show{opacity:1}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  @media(max-width:900px){.split{grid-template-columns:1fr}}
+  .hidden{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧩 自适应拆书</h1>
+  <span class="sub">前密后疏抽样 · 剧情略读 · 范围细纲 · 定向校对与增量修正</span>
+  <div class="nav">
+    <a href="/dashboard"><button type="button">观察台首页</button></a>
+    <a href="/library"><button type="button">资料管理</button></a>
+    <a href="/longform"><button type="button">旧版长篇分析</button></a>
+  </div>
+</header>
+<main>
+  <div class="card">
+    <div class="row">
+      <label>书籍</label>
+      <select id="bookSelect" style="min-width:320px"></select>
+      <label>阅读模式</label>
+      <select id="modeSelect"></select>
+      <button class="act" id="btnSaveConfig">保存模式</button>
+      <button class="act" id="btnRefresh">刷新状态</button>
+      <span class="muted" id="snapshotInfo"></span>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>进度（语义分开统计）</h2>
+    <div class="grid" id="statsGrid"></div>
+    <div class="muted" id="progressNote" style="margin-top:8px"></div>
+  </div>
+
+  <div class="split">
+    <div class="card">
+      <h2>拆书操作</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="act primary" id="btnPipeline">快速拆书（整条流水线）</button>
+        <button class="act" id="btnStyle">文风抽样</button>
+        <button class="act" id="btnPlot">剧情略读</button>
+        <button class="act" id="btnGlobalOutline">生成全书粗纲</button>
+        <button class="act" id="btnCharacters">人物补充</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label>范围细纲</label>
+        <select id="presetRange"></select>
+        <input id="rangeStart" type="number" min="1" placeholder="起始章" style="width:90px">
+        <span>—</span>
+        <input id="rangeEnd" type="number" min="1" placeholder="结束章" style="width:90px">
+        <button class="act" id="btnOutline">生成指定范围细纲</button>
+        <button class="act" id="btnRangeRead">指定范围补读（略读+细纲）</button>
+      </div>
+      <div class="row" style="margin-bottom:8px">
+        <label>内容索引</label>
+        <input id="ciStart" type="number" min="1" placeholder="起始章（可空）" style="width:120px">
+        <input id="ciEnd" type="number" min="1" placeholder="结束章（可空）" style="width:120px">
+        <button class="act" id="btnContentIndex">内容索引（仅标签+位置）</button>
+      </div>
+      <div class="row">
+        <button class="act warn" id="btnPause">暂停</button>
+        <button class="act ok" id="btnResume">继续</button>
+        <button class="act" id="btnStop">停止</button>
+        <span class="muted">单书互斥 · 串行执行 · 可暂停续跑</span>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>导出包（YTX / YXH 兼容）</h2>
+      <div class="row" style="margin-bottom:8px">
+        <button class="act primary" id="btnExportInitial">导出初次拆书包</button>
+        <button class="act" id="btnExportIncremental">导出增量包</button>
+        <button class="act" id="btnExportCorrection">导出修正包</button>
+      </div>
+      <div class="muted" id="exportInfo">尚未导出。抽样文风不会伪造 full-book；所有资产 ID 稳定。</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>发现错误 / 发起定向校对</h2>
+    <div class="row" style="margin-bottom:8px">
+      <label>自然语言指令</label>
+    </div>
+    <textarea id="reviewInstruction" placeholder="例：第125章这里理解错了，重新核对；或：只修正第51章细纲里的人物身份；或：把第80—85章的人物状态同步到人物卡和大纲"></textarea>
+    <div class="row" style="margin-top:8px">
+      <input id="reviewLocator" placeholder='可选定位器 JSON，如 {"type":"chapter_range","start_chapter":125,"end_chapter":125}' style="flex:1;min-width:320px">
+      <input id="reviewAsset" placeholder="可选 asset_id（重新分析选中内容）" style="width:300px">
+      <select id="reviewApplyMode">
+        <option value="preview">先预览补丁（推荐）</option>
+        <option value="auto_apply">自动应用（带版本与回滚）</option>
+      </select>
+      <button class="act primary" id="btnReview">发现错误 / 发起校对</button>
+      <button class="act" id="btnConsistency">检查逻辑一致性</button>
+      <button class="act" id="btnHistory">查看修正记录</button>
+    </div>
+    <div class="muted">原文事实优先于模型旧推断与用户线索；仅局部回读（行前后 100、上限 1000 行；章节前后 2、最多 20 章），不会默认重读全书。原创设定偏好不会改动原著事实资产。</div>
+  </div>
+
+  <div class="split">
+    <div class="card">
+      <h2>复核记录</h2>
+      <div style="overflow:auto;max-height:360px">
+        <table id="reviewsTable"><thead><tr><th>复核</th><th>状态</th><th>类型</th><th>指令</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <h2>修正历史</h2>
+      <div style="overflow:auto;max-height:360px">
+        <table id="historyTable"><thead><tr><th>时间</th><th>动作</th><th>复核</th><th>详情</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+
+  <div class="card hidden" id="diffCard">
+    <h2>差异预览 <span class="muted" id="diffTitle"></span></h2>
+    <div class="row" style="margin-bottom:8px">
+      <button class="act ok" id="btnApplyReview">应用全部预览补丁</button>
+      <button class="act warn" id="btnRollbackReview">撤销已应用修正</button>
+      <button class="act" id="btnCloseDiff">关闭</button>
+    </div>
+    <div id="diffBody"></div>
+  </div>
+
+  <div class="split">
+    <div class="card">
+      <h2>任务队列</h2>
+      <div style="overflow:auto;max-height:320px">
+        <table id="tasksTable"><thead><tr><th>任务</th><th>类型</th><th>状态</th><th>进度</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="card">
+      <h2>任务提示词库（V6 统一库保留 + 18 个任务专用）</h2>
+      <div style="overflow:auto;max-height:320px">
+        <table id="promptsTable"><thead><tr><th>任务</th><th>名称</th><th>版本</th><th>操作</th></tr></thead><tbody></tbody></table>
+      </div>
+      <div id="promptEditor" class="hidden" style="margin-top:10px">
+        <div class="row" style="margin-bottom:6px">
+          <b id="peTitle"></b>
+          <button class="act" id="btnSavePrompt">保存覆盖</button>
+          <button class="act" id="btnResetPrompt">恢复默认</button>
+          <button class="act" id="btnClosePrompt">关闭</button>
+        </div>
+        <label>System</label><textarea id="peSystem"></textarea>
+        <label>User Template</label><textarea id="peUser" style="min-height:160px"></textarea>
+        <div class="muted" id="peMeta"></div>
+      </div>
+    </div>
+  </div>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+const api = '/api/v1';
+let state = {books: [], bookId: null, status: null, currentReview: null, prompts: [], editingPrompt: null, timer: null};
+
+function toast(msg, ms = 3200) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(el._t); el._t = setTimeout(() => el.classList.remove('show'), ms);
+}
+async function req(path, options) {
+  const res = await fetch(api + path, Object.assign({headers: {'Content-Type': 'application/json'}}, options || {}));
+  let data = null;
+  try { data = await res.json(); } catch (e) { data = null; }
+  if (!res.ok) {
+    const detail = data && (data.detail || data.error) ? (typeof data.detail === 'string' ? data.detail : JSON.stringify(data.detail)) : ('HTTP ' + res.status);
+    throw new Error(detail);
+  }
+  return data;
+}
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pct = (v) => Math.round((Number(v) || 0) * 1000) / 10 + '%';
+const pill = (s) => `<span class="pill ${esc(s)}">${esc(s)}</span>`;
+
+async function loadBooks() {
+  const books = await req('/books');
+  state.books = books;
+  const sel = document.getElementById('bookSelect');
+  sel.innerHTML = books.map(b => `<option value="${b.id}">#${b.id} ${esc(b.title)}${b.author ? ' · ' + esc(b.author) : ''}</option>`).join('');
+  const saved = localStorage.getItem('adaptive.bookId');
+  if (saved && books.some(b => String(b.id) === saved)) sel.value = saved;
+  if (sel.value) await selectBook(Number(sel.value));
+}
+async function selectBook(id) {
+  state.bookId = id; localStorage.setItem('adaptive.bookId', String(id));
+  await refreshStatus();
+  await Promise.all([loadReviews(), loadHistory(), loadPrompts()]);
+}
+async function refreshStatus() {
+  if (!state.bookId) return;
+  try {
+    const st = await req(`/books/${state.bookId}/adaptive/status`);
+    state.status = st;
+    renderStatus(st);
+  } catch (e) { toast('加载状态失败：' + e.message); }
+}
+function renderStatus(st) {
+  const p = st.progress || {};
+  const snap = st.snapshot;
+  document.getElementById('snapshotInfo').textContent = snap
+    ? `快照#${snap.id} · ${snap.total_chapters} 章 / ${snap.total_chars} 字 / ${snap.total_lines} 行 · hash ${String(snap.source_hash).slice(0, 12)}`
+    : '尚未预处理：点击「快速拆书」或调用 preprocess';
+  const modeSel = document.getElementById('modeSelect');
+  const modes = st.modes || [];
+  modeSel.innerHTML = modes.map(m => `<option value="${m.key}">${esc(m.label)}${m.default ? '（默认）' : ''}</option>`).join('');
+  modeSel.value = st.reading_mode || 'adaptive_fast';
+  const stats = [
+    ['原文扫描', pct(p.source_scan_coverage), '确定性索引，不等于已读'],
+    ['剧情略读', pct(p.plot_skim_coverage), '已略读章节占比'],
+    ['实际精读比例', pct(p.actual_text_read_ratio), '精读+略读字符折算'],
+    ['文风样本数', (p.style_sample_count || 0) + ' 章', '画像状态：' + (p.profile_status || 'missing')],
+    ['全书粗纲', p.global_outline_status || 'missing', '基于当前已发布快照'],
+    ['已生成细纲', (p.outline_chapters_generated || 0) + ' 章', '范围：' + JSON.stringify(p.outline_ranges_completed || [])],
+    ['内容索引覆盖', pct(p.content_index_coverage), '未扫描≠无内容'],
+    ['待校对', p.pending_review_count || 0, '预览待确认/待复核'],
+    ['已修正资产', p.corrected_asset_count || 0, '版本追加不覆盖'],
+    ['过期/待复核资产', p.stale_asset_count || 0, 'stale/needs_review/disputed'],
+    ['未解决冲突', p.unresolved_conflict_count || 0, '最近一致性检查'],
+    ['资产总数', (st.assets && st.assets.total) || 0, '稳定ID+版本链'],
+  ];
+  document.getElementById('statsGrid').innerHTML = stats.map(([k, v, sub]) =>
+    `<div class="stat"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div><div class="k">${esc(sub)}</div></div>`).join('');
+  document.getElementById('progressNote').textContent = p.source_scan_note || '';
+  const ranges = st.outline_ranges || [];
+  const presets = (st.config && st.config.outline && st.config.outline.presets) || [[1,50],[1,100],[51,100],[101,150]];
+  const presetSel = document.getElementById('presetRange');
+  presetSel.innerHTML = '<option value="">自定义</option>' + presets.map(r => `<option value="${r[0]}-${r[1]}">第${r[0]}—${r[1]}章</option>`).join('');
+  if (st.config && st.config.outline && st.config.outline.default_range) {
+    const d = st.config.outline.default_range;
+    if (!document.getElementById('rangeStart').value) {
+      document.getElementById('rangeStart').value = d[0];
+      document.getElementById('rangeEnd').value = d[1];
+    }
+  }
+  renderTasks(st.tasks || []);
+  const exp = st.exports || {};
+  const expEl = document.getElementById('exportInfo');
+  const parts = [];
+  for (const mode of ['initial', 'incremental', 'correction']) {
+    if (exp[mode]) {
+      const m = exp[mode].manifest || {};
+      parts.push(`${mode}：${exp[mode].export_id.slice(0,8)}（${String(exp[mode].created_at).slice(0,19)}）<a href="${api}/books/${state.bookId}/adaptive/exports/${exp[mode].export_id}/download">下载</a>`);
+    }
+  }
+  expEl.innerHTML = parts.length ? parts.join(' · ') : '尚未导出。抽样文风不会伪造 full-book；所有资产 ID 稳定。';
+  document.getElementById('modeSelect').dataset.modes = JSON.stringify(modes);
+}
+function renderTasks(tasks) {
+  const body = document.querySelector('#tasksTable tbody');
+  body.innerHTML = tasks.map(t => {
+    const prog = typeof t.progress === 'object' && t.progress ? t.progress : {};
+    const progText = Object.keys(prog).length ? JSON.stringify(prog).slice(0, 90) : '';
+    let actions = '';
+    if (['pending','running'].includes(t.status)) actions += `<button class="act" onclick="taskOp('${t.task_id}','pause')">暂停</button> `;
+    if (t.status === 'paused') actions += `<button class="act" onclick="taskOp('${t.task_id}','resume')">继续</button> `;
+    if (['pending','running','paused'].includes(t.status)) actions += `<button class="act" onclick="taskOp('${t.task_id}','cancel')">取消</button>`;
+    return `<tr><td>${esc(String(t.task_id).slice(0,8))}</td><td>${esc(t.task_type)}</td><td>${pill(t.status)}</td><td class="muted">${esc(progText)}</td><td>${actions}</td></tr>`;
+  }).join('') || '<tr><td colspan="5" class="muted">暂无任务</td></tr>';
+}
+async function taskOp(taskId, op) {
+  try { await req(`/books/${state.bookId}/adaptive/tasks/${taskId}/${op}`, {method: 'POST', body: '{}'}); toast('已发送：' + op); await refreshStatus(); }
+  catch (e) { toast('操作失败：' + e.message); }
+}
+async function loadReviews() {
+  if (!state.bookId) return;
+  try {
+    const data = await req(`/books/${state.bookId}/reviews?limit=50`);
+    const body = document.querySelector('#reviewsTable tbody');
+    body.innerHTML = (data.reviews || []).map(r =>
+      `<tr><td><a href="#" onclick="openDiff('${r.review_id}');return false">${esc(r.review_id.slice(0,8))}</a></td>
+       <td>${pill(r.status)}</td><td>${esc(r.feedback_type || '-')}</td><td>${esc((r.instruction || '').slice(0, 42))}</td>
+       <td><button class="act" onclick="openDiff('${r.review_id}')">查看差异</button></td></tr>`).join('')
+      || '<tr><td colspan="5" class="muted">暂无复核记录</td></tr>';
+  } catch (e) { toast('加载复核失败：' + e.message); }
+}
+async function loadHistory() {
+  if (!state.bookId) return;
+  try {
+    const data = await req(`/books/${state.bookId}/repair-history?limit=80`);
+    const body = document.querySelector('#historyTable tbody');
+    body.innerHTML = (data.history || []).map(h =>
+      `<tr><td class="muted">${esc(String(h.created_at || '').slice(0, 19))}</td><td>${esc(h.action)}</td>
+       <td class="muted">${esc(String(h.review_id || '').slice(0, 8))}</td><td class="muted">${esc(JSON.stringify(h.detail || {}).slice(0, 110))}</td></tr>`).join('')
+      || '<tr><td colspan="4" class="muted">暂无修正历史</td></tr>';
+  } catch (e) { /* ignore */ }
+}
+async function loadPrompts() {
+  try {
+    const data = await req('/adaptive/prompts');
+    state.prompts = data.prompts || [];
+    const body = document.querySelector('#promptsTable tbody');
+    body.innerHTML = state.prompts.map(p =>
+      `<tr><td>${esc(p.task_id)}</td><td>${esc(p.name)}</td><td>${esc(p.version)}${p.overridden ? ' (自定义)' : ''}</td>
+       <td><button class="act" onclick="editPrompt('${p.task_id}')">编辑</button></td></tr>`).join('');
+  } catch (e) { /* ignore */ }
+}
+async function editPrompt(taskId) {
+  try {
+    const d = await req(`/adaptive/prompts/${taskId}`);
+    state.editingPrompt = taskId;
+    document.getElementById('promptEditor').classList.remove('hidden');
+    document.getElementById('peTitle').textContent = `${taskId} · ${d.name}`;
+    document.getElementById('peSystem').value = d.system || '';
+    document.getElementById('peUser').value = d.user_template || '';
+    document.getElementById('peMeta').textContent = `版本 ${d.version} · 输出预算 [${(d.max_output_tokens||[]).join(', ')}] · 可用占位符：${(d.placeholders||[]).join(', ')}`;
+  } catch (e) { toast('读取提示词失败：' + e.message); }
+}
+document.getElementById('btnSavePrompt').onclick = async () => {
+  if (!state.editingPrompt) return;
+  try {
+    await req(`/adaptive/prompts/${state.editingPrompt}`, {method: 'PUT', body: JSON.stringify({
+      system: document.getElementById('peSystem').value,
+      user_template: document.getElementById('peUser').value, note: 'UI 编辑'})});
+    toast('提示词已保存（版本覆盖生效）'); await loadPrompts();
+  } catch (e) { toast('保存失败：' + e.message); }
+};
+document.getElementById('btnResetPrompt').onclick = async () => {
+  if (!state.editingPrompt) return;
+  try { await req(`/adaptive/prompts/${state.editingPrompt}/reset`, {method: 'POST', body: '{}'}); toast('已恢复默认提示词'); await editPrompt(state.editingPrompt); await loadPrompts(); }
+  catch (e) { toast('恢复失败：' + e.message); }
+};
+document.getElementById('btnClosePrompt').onclick = () => document.getElementById('promptEditor').classList.add('hidden');
+
+async function openDiff(reviewId) {
+  try {
+    const d = await req(`/reviews/${reviewId}/diff`);
+    state.currentReview = reviewId;
+    document.getElementById('diffCard').classList.remove('hidden');
+    document.getElementById('diffTitle').textContent = `${reviewId.slice(0,8)} · ${d.status} · ${d.feedback_type || ''}`;
+    const body = document.getElementById('diffBody');
+    if (!d.patches || !d.patches.length) {
+      body.innerHTML = `<div class="muted">无补丁。${esc((d.result && d.result.summary) || '')}</div>`;
+    } else {
+      body.innerHTML = d.patches.map(p => `
+        <div class="card" style="margin-bottom:10px">
+          <div class="row"><b>${esc(p.asset_type)}</b><span class="muted">${esc(p.asset_id)}</span> ${pill(p.status)}
+            <span class="muted">r${esc(p.revision_from)} → r${esc(p.revision_to)}</span>
+            <span class="muted">原因：${esc(p.reason)}</span></div>
+          <div class="muted">变更字段：${esc((p.changed_fields || []).join(', ') || (p.fields || []).map(f => f.field).join(', '))}</div>
+          <pre class="diff">${esc(p.unified || JSON.stringify(p.fields, null, 2))}</pre>
+        </div>`).join('');
+    }
+    document.getElementById('diffCard').scrollIntoView({behavior: 'smooth'});
+  } catch (e) { toast('加载差异失败：' + e.message); }
+}
+document.getElementById('btnCloseDiff').onclick = () => document.getElementById('diffCard').classList.add('hidden');
+document.getElementById('btnApplyReview').onclick = async () => {
+  if (!state.currentReview) return;
+  try { const r = await req(`/reviews/${state.currentReview}/apply`, {method: 'POST', body: '{}'}); toast(`应用完成：${r.status}（成功 ${r.applied.length}，失败 ${r.errors.length}）`); await openDiff(state.currentReview); await refreshStatus(); await loadReviews(); await loadHistory(); }
+  catch (e) { toast('应用失败：' + e.message); }
+};
+document.getElementById('btnRollbackReview').onclick = async () => {
+  if (!state.currentReview) return;
+  if (!confirm('确认撤销该复核已应用的修正？将追加回滚版本，历史保留。')) return;
+  try { const r = await req(`/reviews/${state.currentReview}/rollback`, {method: 'POST', body: '{}'}); toast(`回滚完成：${r.status}（回滚 ${r.rolled_back.length}，失败 ${r.errors.length}）`); await openDiff(state.currentReview); await refreshStatus(); await loadReviews(); await loadHistory(); }
+  catch (e) { toast('回滚失败：' + e.message); }
+};
+
+function rangeValues() {
+  const start = Number(document.getElementById('rangeStart').value || 0);
+  const end = Number(document.getElementById('rangeEnd').value || 0);
+  return {start, end};
+}
+document.getElementById('presetRange').onchange = (ev) => {
+  const v = ev.target.value; if (!v) return;
+  const [a, b] = v.split('-').map(Number);
+  document.getElementById('rangeStart').value = a; document.getElementById('rangeEnd').value = b;
+};
+async function postAction(path, body, okMsg) {
+  try {
+    const r = await req(path, {method: 'POST', body: JSON.stringify(body || {})});
+    toast(okMsg + (r.task_id ? ' · 任务 ' + String(r.task_id).slice(0,8) : '') + (r.status ? ' · ' + r.status : ''));
+    await refreshStatus();
+    return r;
+  } catch (e) { toast('操作失败：' + e.message); return null; }
+}
+document.getElementById('btnPipeline').onclick = () => postAction(`/books/${state.bookId}/adaptive/pipeline`, {}, '已提交快速拆书流水线');
+document.getElementById('btnStyle').onclick = () => postAction(`/books/${state.bookId}/adaptive/style`, {}, '已提交文风抽样');
+document.getElementById('btnPlot').onclick = () => postAction(`/books/${state.bookId}/adaptive/plot`, {}, '已提交剧情略读');
+document.getElementById('btnGlobalOutline').onclick = () => postAction(`/books/${state.bookId}/adaptive/global-outline`, {}, '已提交全书粗纲');
+document.getElementById('btnCharacters').onclick = () => postAction(`/books/${state.bookId}/adaptive/characters`, {}, '已提交人物补充');
+document.getElementById('btnOutline').onclick = () => {
+  const {start, end} = rangeValues();
+  postAction(`/books/${state.bookId}/adaptive/outline`, {chapter_start: start, chapter_end: end}, `已提交范围细纲 第${start}—${end}章`);
+};
+document.getElementById('btnRangeRead').onclick = () => {
+  const {start, end} = rangeValues();
+  postAction(`/books/${state.bookId}/adaptive/pipeline`, {steps: ['PLOT_SKIM', 'OUTLINE_RANGE'], ranges: [[start, end]]}, `已提交范围补读 第${start}—${end}章`);
+};
+document.getElementById('btnContentIndex').onclick = () => {
+  const body = {};
+  const s = Number(document.getElementById('ciStart').value || 0), e = Number(document.getElementById('ciEnd').value || 0);
+  if (s) body.chapter_start = s; if (e) body.chapter_end = e;
+  postAction(`/books/${state.bookId}/adaptive/content-index`, body, '已提交内容索引');
+};
+document.getElementById('btnPause').onclick = () => postAction(`/books/${state.bookId}/adaptive/pause`, {}, '已暂停');
+document.getElementById('btnResume').onclick = () => postAction(`/books/${state.bookId}/adaptive/resume`, {}, '已继续');
+document.getElementById('btnStop').onclick = () => { if (confirm('确认停止该书所有排队/运行中的任务？')) postAction(`/books/${state.bookId}/adaptive/stop`, {}, '已停止'); };
+
+document.getElementById('btnSaveConfig').onclick = async () => {
+  const mode = document.getElementById('modeSelect').value;
+  try { await req(`/books/${state.bookId}/adaptive/config`, {method: 'PUT', body: JSON.stringify({config: {reading_mode: mode}})}); toast('已保存阅读模式：' + mode); await refreshStatus(); }
+  catch (e) { toast('保存失败：' + e.message); }
+};
+document.getElementById('btnRefresh').onclick = () => selectBook(state.bookId);
+
+document.getElementById('btnReview').onclick = async () => {
+  const instruction = document.getElementById('reviewInstruction').value.trim();
+  const locatorRaw = document.getElementById('reviewLocator').value.trim();
+  const assetId = document.getElementById('reviewAsset').value.trim();
+  if (!instruction && !locatorRaw) { toast('请输入指令或定位器'); return; }
+  let locator = null;
+  if (locatorRaw) { try { locator = JSON.parse(locatorRaw); } catch (e) { toast('定位器 JSON 解析失败'); return; } }
+  const body = {instruction, apply_mode: document.getElementById('reviewApplyMode').value};
+  if (locator) body.locator = locator;
+  if (assetId) body.target_assets = [assetId];
+  try {
+    const r = await req(`/books/${state.bookId}/reviews`, {method: 'POST', body: JSON.stringify(body)});
+    toast('已发起复核 ' + String(r.review_id).slice(0,8) + '，等待结果…');
+    await refreshStatus(); await loadReviews();
+    pollReview(r.review_id);
+  } catch (e) { toast('发起复核失败：' + e.message); }
+};
+async function pollReview(reviewId) {
+  for (let i = 0; i < 40; i++) {
+    await new Promise(res => setTimeout(res, 1500));
+    try {
+      const r = await req(`/reviews/${reviewId}`);
+      if (['completed','pending_approval','no_change_needed','target_unresolved','applied','failed','needs_review'].includes(r.status)) {
+        toast(`复核 ${reviewId.slice(0,8)} 状态：${r.status}`);
+        await refreshStatus(); await loadReviews(); await loadHistory();
+        await openDiff(reviewId);
+        return;
+      }
+    } catch (e) { /* keep polling */ }
+  }
+}
+document.getElementById('btnConsistency').onclick = async () => {
+  toast('正在检查逻辑一致性…');
+  try {
+    const r = await req(`/books/${state.bookId}/consistency/check`, {method: 'POST', body: JSON.stringify({use_llm: true, apply_actions: false})});
+    const rep = r.report || {};
+    toast(`一致性检查完成：${(rep.findings || []).length} 项发现（高/中/低：${JSON.stringify(rep.severity_counts || {})}）`, 5000);
+    await refreshStatus(); await loadHistory();
+  } catch (e) { toast('一致性检查失败：' + e.message); }
+};
+document.getElementById('btnHistory').onclick = async () => { await loadHistory(); toast('修正历史已刷新'); };
+
+async function runExport(mode, btn) {
+  btn.disabled = true; const old = btn.textContent; btn.textContent = '导出中…';
+  try {
+    const r = await req(`/books/${state.bookId}/adaptive/export/${mode}`, {method: 'POST', body: JSON.stringify({validate: true})});
+    const v = r.validation || {};
+    toast(`导出完成：${mode} · ${r.files.length} 个文件 · 预检${v.passed ? '通过' : '未通过：' + (v.errors || []).join('; ')}`, 5000);
+    await refreshStatus();
+    window.open(api + `/books/${state.bookId}/adaptive/exports/${r.export_id}/download`, '_blank');
+  } catch (e) { toast('导出失败：' + e.message); }
+  finally { btn.disabled = false; btn.textContent = old; }
+}
+document.getElementById('btnExportInitial').onclick = (ev) => runExport('initial', ev.target);
+document.getElementById('btnExportIncremental').onclick = (ev) => runExport('incremental', ev.target);
+document.getElementById('btnExportCorrection').onclick = (ev) => runExport('correction', ev.target);
+
+document.getElementById('bookSelect').onchange = (ev) => selectBook(Number(ev.target.value));
+setInterval(async () => {
+  if (!state.bookId) return;
+  const st = state.status;
+  const active = st && (st.tasks || []).some(t => ['pending','running'].includes(t.status));
+  if (active) { await refreshStatus(); await loadReviews(); }
+}, 4000);
+
+(async function init() {
+  try { await loadBooks(); } catch (e) { toast('初始化失败：' + e.message); }
+})();
+</script>
+</body>
+</html>

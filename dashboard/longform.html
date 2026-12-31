@@ -61,8 +61,8 @@
   <div><div class="brand">长篇文学分析</div><div class="subtitle">真实 Token 动态切分 · 分层汇总 · 有证据的结构化研究 · YTX 拆书资产导出</div></div>
 <div class="bar">
     <label class="field">书籍<select id="book"></select></label>
-    <label class="field">输入 Token 上限<input id="inTokens" type="number" value="4096" min="512" step="512"></label>
-    <label class="field">输出预留<input id="outTokens" type="number" value="2000" min="256" step="256"></label>
+    <label class="field">输入 Token 上限<input id="inTokens" type="number" value="6000" min="512" step="512"></label>
+    <label class="field">输出预留<input id="outTokens" type="number" value="5000" min="256" step="256"></label>
     <button id="start" class="primary" type="button">开始分析</button>
     <a class="plain" href="/dashboard" style="text-decoration:none;color:inherit">返回观察台</a>
   </div>
@@ -229,7 +229,7 @@ async function loadModel() {
     $('modelBox').append(table);
     $('sysbar').textContent = `模型 ${s.model_alias || '?'} · ctx ${s.n_ctx ?? '?'} · 槽位 ${s.total_slots ?? '?'} · Token 口径 ${info.tokenizer.mode}`;
     const budgetNow = info.budget || {};
-    if (budgetNow.max_prompt) $('inTokens').value = Math.min(Number($('inTokens').value) || 4096, budgetNow.max_prompt);
+    if (budgetNow.max_prompt) $('inTokens').value = Math.min(Number($('inTokens').value) || 6000, budgetNow.max_prompt);
   } catch (err) {
     $('sysbar').textContent = '模型状态读取失败：' + err.message;
   }
@@ -392,8 +392,8 @@ $('start').onclick = async () => {
   if (!bookId) return;
   $('start').disabled = true;
   try {
-    const inTokens = Number($('inTokens').value) || 4096;
-    const outTokens = Number($('outTokens').value) || 2000;
+    const inTokens = Number($('inTokens').value) || 6000;
+    const outTokens = Number($('outTokens').value) || 5000;
     const payload = await getJson(
       `/books/${bookId}/longform/start?max_input_tokens=${inTokens}&max_output_tokens=${outTokens}`,
       { method: 'POST' },
@@ -1037,7 +1037,7 @@ loadBooks();
 loadChapterEvents();
 
 /* ===== 真实进度 ===== */
-var LIVE_URL = location.protocol+'//'+location.hostname+':8010/live';
+var LIVE_URL = '/live';  /* 同源相对路径：旧栈 :8010 硬编码已去掉 */
 function pFmtSec(s){if(s==null||isNaN(s))return '';s=Math.max(0,Math.round(s));
   if(s<60)return s+'s';var m=Math.floor(s/60),h=Math.floor(m/60);
   if(h>0)return h+'h'+String(m%60).padStart(2,'0')+'m';
@@ -1079,4 +1079,6 @@ loadLive();setInterval(loadLive,3000);
 </script>
 </body>
 </html>
+
+
 

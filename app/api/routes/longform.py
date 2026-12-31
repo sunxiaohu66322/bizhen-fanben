@@ -161,7 +161,17 @@ def start_longform(
             text("select count(*) from chapters where book_id = :id"), {"id": book_id},
         ).scalar_one()
     if not int(chapters or 0):
-        raise HTTPException(409, "这本书还没有章节文本，先完成索引再分析")
+        # 轻量章节切分：长篇分析/大纲/细纲只读 chapters 表与原文，
+        # 不需要先跑一整轮 LLM 场景索引（scenes/embedding 只服务检索）。
+        from app.services.longform.chapter_prep import ensure_chapters
+
+        ensure_chapters(repository.engine, book)
+        with repository.engine.connect() as connection:
+            chapters = connection.execute(
+                text("select count(*) from chapters where book_id = :id"), {"id": book_id},
+            ).scalar_one()
+    if not int(chapters or 0):
+        raise HTTPException(409, "这本书没有可切分的章节文本（先确认上传文件有内容）")
 
     latest = repo.latest_run(book_id)
     if latest is not None and latest.get("status") in {"running", "paused"} and not force:

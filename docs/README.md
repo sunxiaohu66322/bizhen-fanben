@@ -12,6 +12,23 @@
 
 运行与接入说明见[项目 README](../README.md)和[写作参考 Skill](../skills/novel-rag-writing/SKILL.md)。
 
+## 自适应拆书与定向修正（V3）
+
+| 文档 | 内容 |
+| --- | --- |
+| [自适应阅读规范](ADAPTIVE_READING_SPEC.md) | 阅读模式层、预处理、前密后疏抽样、剧情略读/粗纲/范围细纲、人物增量、内容索引、任务 DAG、18 提示词、缓存指标、导出契约 |
+| [定向复核与局部修正规范](TARGETED_REPAIR_SPEC.md) | 定位器类型、回读预算、复核流程、结论/claim 枚举、`user_preference` 分流、一致性检查、依赖传播、乐观锁与回滚 |
+| [维护命令手册](MAINTENANCE_COMMANDS.md) | `novelctl` 全子命令、退出码、容器运维与冒烟命令 |
+| [修正 API 契约](REPAIR_API_CONTRACT.md) | 全部自适应 HTTP 路由、请求/响应字段与状态枚举 |
+| [数据版本与回滚策略](DATA_REVISION_POLICY.md) | 快照、资产 revision、补丁状态、乐观锁、依赖状态、审计历史、缓存与导出基线 |
+| [维护能力清单](maintenance-capabilities.json) | 机器可读能力目录（命令/API/dry-run/json/可恢复性） |
+| [V3 任务记录](tasks/NOVEL-RAG-ADAPTIVE-READING-V3.md) | 交付物清单、测试与验证记录 |
+| [部署状态](DEPLOYMENT_STATUS.md) | 实际项目/挂载/迁移/服务状态与回滚方式 |
+| [运行验证记录](RUNTIME_VERIFICATION.md) | 已执行的本地验证与未执行的真实环境验证 |
+| [执行阻塞记录](EXECUTION_BLOCKERS.md) | 阻塞类型、被拒命令、所需权限 |
+| [剩余任务清单](REMAINING_TASKS.md) | 具备权限后的待办与判定标准 |
+| [验收矩阵](ACCEPTANCE_MATRIX.md) | 逐项验收状态（passed/local_passed/blocked/excluded） |
+
 ## 数据与评测
 
 - [三书公开测试库](../README.md#公开测试库)用于演示部署与恢复。作品数据的公开范围见[数据说明](../sql/fixtures/public-books/NOTICE.md)。

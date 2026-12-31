@@ -221,8 +221,16 @@ class LongformPipeline:
         self.engine = engine
         self.settings = settings
         self.llm = llm_client
+        self._big_client = llm_client
+        self._small_client = None
+        self._big_endpoint: dict[str, Any] | None = None
         self.repo = repo or LongformRepo(engine)
         self.endpoint = endpoint or pick_endpoint(settings)
+        # moex / 非 llama.cpp 端点没有 /props 时 pick_endpoint 会把 model/ctx 留空：回落到配置值
+        if not self.endpoint.get("model") and getattr(settings, "llm_model", ""):
+            self.endpoint = {**self.endpoint, "model": str(settings.llm_model)}
+        if not self.endpoint.get("ctx"):
+            self.endpoint = {**self.endpoint, "ctx": int(getattr(settings, "llm_big_ctx", 16384) or 16384)}
         self.counter = TokenCounter((self.endpoint.get("root") or _root(settings.llm_base_url)) + "/v1")
         self.n_ctx = int(self.endpoint.get("ctx") or 0)
         self.summary = {
@@ -283,6 +291,117 @@ class LongformPipeline:
             room = safe - int(prompt_tokens) - 120
             return max(600, min(cap, room))
         return max(600, min(cap, reserve))
+
+    # ------------------------------------------------ 两段式模型切换（小模型 → 大模型）
+    def _activate_small(self) -> bool:
+        """L1/L2 用本地小模型（Ollama Qwen3-8B abliterated）；失败则继续用大模型。"""
+
+        s = self.settings
+        if not bool(getattr(s, "llm_stage_small_enabled", False)):
+            return False
+        # 网络 API 模式不走两段式小模型：上下文足够大，切本地小模型反而拖慢
+        try:
+            from app.config import uses_network_api
+
+            if uses_network_api(s):
+                return False
+        except Exception:  # noqa: BLE001
+            pass
+        try:
+            from app.clients.llm_client import OpenAICompatibleClient
+            from app.services import model_swap
+
+            model_swap.ensure_small_ready(s)
+            key = ""
+            try:
+                key = s.llm_small_api_key.get_secret_value() if s.llm_small_api_key else ""
+            except Exception:  # noqa: BLE001
+                key = ""
+            self._small_client = OpenAICompatibleClient(
+                base_url=str(s.llm_small_base_url), api_key=key,
+                model=str(s.llm_small_model),
+                timeout_seconds=float(getattr(s, "llm_small_timeout_seconds", 600)),
+                settings=s,
+            )
+            # Ollama / Qwen3：用 reasoning_effort="none" 关思考（chat_template_kwargs 无效）
+            self._small_client.reasoning_none_for_thinking = True
+            # Ollama 没有 /health 端点，跳过客户端的 /health 轮询等待（否则白等 240s）
+            self._small_client.skip_wait_ready = True
+            self._big_endpoint = dict(self.endpoint)
+            self.llm = self._small_client
+            self.endpoint = {
+                "root": model_swap._small_root(s), "ok": True, "answers": True,
+                "models": [str(s.llm_small_model)], "model": str(s.llm_small_model),
+                "ctx": int(getattr(s, "llm_small_ctx", 16384)),
+                "source": "ollama-small",
+            }
+            run_log.log_event("info", f"前段模型切换为小模型 {s.llm_small_model}（Ollama）")
+            model_log.record(self._converted_dir(), {
+                "phase": "switch", "endpoint": self.endpoint.get("root"),
+                "model": self.endpoint.get("model"),
+            })
+            return True
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("small_model_unavailable_fallback_big", extra={"error": str(exc)[:200]})
+            run_log.log_event("warn", f"小模型不可用，前段仍用大模型：{str(exc)[:160]}")
+            self._small_client = None
+            return False
+
+    def _activate_big(self) -> None:
+        """从 L3 起换回大模型（Strata 35B）：卸载小模型 → 冷启动大模型 → 等健康。"""
+
+        s = self.settings
+        small = self._small_client
+        self._small_client = None
+        if small is not None:
+            try:
+                small.close()
+            except Exception:  # noqa: BLE001
+                pass
+        from app.config import uses_network_api
+
+        if uses_network_api(s):
+            self.llm = self._big_client
+            if self._big_endpoint:
+                self.endpoint = dict(self._big_endpoint)
+            return
+        try:
+            from app.services import model_swap
+
+            model_swap.unload_small(s)
+            if bool(getattr(s, "llm_swap_enabled", True)):
+                model_swap.ensure_big_ready(s)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("activate_big_failed", extra={"error": str(exc)[:200]})
+            run_log.log_event("error", f"大模型启动失败：{str(exc)[:160]}")
+            self.llm = self._big_client
+            raise
+        self.llm = self._big_client
+        if self._big_endpoint:
+            self.endpoint = dict(self._big_endpoint)
+        run_log.log_event("info", "后段模型切换回大模型（Strata）")
+        model_log.record(self._converted_dir(), {
+            "phase": "switch", "endpoint": self.endpoint.get("root"),
+            "model": self.endpoint.get("model"),
+        })
+
+    def _drop_small_in_finally(self) -> None:
+        if self._small_client is None:
+            return
+        try:
+            self._small_client.close()
+        except Exception:  # noqa: BLE001
+            pass
+        self._small_client = None
+        try:
+            from app.services import model_swap
+
+            model_swap.unload_small(self.settings)
+        except Exception:  # noqa: BLE001
+            pass
+        self.llm = self._big_client
+        if self._big_endpoint:
+            self.endpoint = dict(self._big_endpoint)
 
     def _call(self, *, system: str, user: str, max_tokens: int, temperature: float,
               kind: str = "llm") -> tuple[dict[str, Any], int, int, float, int]:
@@ -402,6 +521,8 @@ class LongformPipeline:
         return [b for b in self.repo.list_batches(run_id) if b.get("status") == "completed"]
 
     def _refresh_endpoint(self) -> None:
+        if self._small_client is not None:
+            return
         endpoint = pick_endpoint(self.settings)
         if endpoint.get("answers") or not self.endpoint.get("root"):
             self.endpoint = endpoint
@@ -513,10 +634,30 @@ class LongformPipeline:
         try:
             if int(run.get("total_batches") or 0) == 0:
                 self.prepare(run_id)
+            run_now = self.repo.get_run(run_id) or {}
+            total_batches = int(run_now.get("total_batches") or 0)
+            min_batches = int(getattr(self.settings, "llm_stage_small_min_batches", 12) or 0)
+            small_on = self._activate_small() if total_batches >= min_batches else False
+            if not small_on:
+                try:
+                    from app.services import model_swap
+
+                    from app.config import uses_network_api
+
+                    if bool(getattr(self.settings, "llm_swap_enabled", True)) and not uses_network_api(self.settings):
+                        # 小模型若还占着显存，会害得 Strata 起不来：先卸载
+                        model_swap.unload_small(self.settings)
+                        if not model_swap.big_healthy(self.settings):
+                            model_swap.ensure_big_ready(self.settings)
+                except Exception as exc:  # noqa: BLE001
+                    raise RuntimeError(f"大模型未就绪：{exc}") from exc
             self.repo.set_status(run_id, "running", stage="map")
             self._map_stage(run_id)
             if self._wait_if_paused(run_id) != "running":
                 return
+            if small_on:
+                # 只让「逐批抽取」(L1) 用小模型；L2 汇总起换回大模型保住质量
+                self._activate_big()
             self.repo.set_status(run_id, "running", stage="l2")
             self._persist_chapter_index(run_id)
             self._l2_stage(run_id)
@@ -538,6 +679,8 @@ class LongformPipeline:
             logger.exception("longform_run_failed", extra={"run_id": run_id})
             self.repo.set_status(run_id, "failed", stage="failed", error=str(exc)[:2000], finished=True)
             run_log.log_event("error", f"长篇分析失败：{str(exc)[:300]}", run_id=run_id)
+        finally:
+            self._drop_small_in_finally()
 
     # ---------------------------------------------------------------- map
     def _map_stage(self, run_id: int) -> None:
@@ -575,6 +718,11 @@ class LongformPipeline:
         )
         prompt_tokens = self.counter.count(prompts.MAP_SYSTEM) + self.counter.count(user)
         need = self._output_need(int(batch.get("token_count") or 0))
+        l1_cap = int(getattr(self.settings, "longan_l1_max_output_tokens", 0) or 0)
+        if l1_cap > 0:
+            # 实测 moex L1 正常 3.1k–4.1k tokens（p90≈4.1k）：4500 不截断；
+            # 偶发超长输出只烧时间，先卡住。截断时 boost 会再抬高 max_out。
+            need = min(need, l1_cap)
         reserve = int(budget.get("output_reserve") or 0)
         boost = int(getattr(self, "_boost_output", {}).get(batch["id"], 0) or 0)
         max_out = self._max_out_for(budget, prompt_tokens, cap=max(need, reserve, boost, 4000))

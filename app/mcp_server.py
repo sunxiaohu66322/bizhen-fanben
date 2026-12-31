@@ -370,6 +370,379 @@ def writing_reference_brief(writing_goal: str) -> str:
     )
 
 
+
+# ---------------------------------------------------------------------------
+# Adaptive analysis control + data retrieval (HTTP API bridge, /api/v1)
+# ---------------------------------------------------------------------------
+def _analysis_api_url(path: str) -> str:
+    import os
+
+    base = (os.environ.get("NOVELRAG_API_BASE") or "http://127.0.0.1:8000/api/v1").rstrip("/")
+    if path.startswith("http://") or path.startswith("https://"):
+        return path
+    if not path.startswith("/"):
+        path = "/" + path
+    return base + path
+
+
+def _analysis_api(method: str, path: str, payload: dict[str, Any] | None = None,
+                  timeout: float = 120.0) -> Any:
+    import json
+    import urllib.error
+    import urllib.request
+
+    data = None
+    headers = {"Accept": "application/json"}
+    if payload is not None:
+        data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        headers["Content-Type"] = "application/json"
+    request = urllib.request.Request(
+        _analysis_api_url(path), data=data, method=method.upper(), headers=headers,
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+            return json.loads(raw.decode("utf-8")) if raw else {}
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", "replace")
+        try:
+            parsed = json.loads(body)
+            detail = parsed.get("detail", body) if isinstance(parsed, dict) else parsed
+        except Exception:  # noqa: BLE001
+            detail = body
+        raise ValueError(f"Novel-RAG API HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise ValueError(f"Novel-RAG API 连接失败（{_analysis_api_url(path)}）：{exc}") from exc
+
+
+def _normalize_ranges(ranges: list[Any] | None) -> list[list[int]] | None:
+    if not ranges:
+        return None
+    out: list[list[int]] = []
+    for item in ranges:
+        if isinstance(item, str) and "-" in item:
+            left, right = item.split("-", 1)
+            out.append([int(left), int(right)])
+        elif isinstance(item, (list, tuple)) and len(item) == 2:
+            out.append([int(item[0]), int(item[1])])
+        else:
+            raise ValueError(f"无法解析章节范围：{item!r}（用 [start, end] 或 'start-end'）")
+    return out
+
+
+@mcp.tool()
+def get_analysis_status(book_id: int) -> dict[str, Any]:
+    """查看一本书的自适应拆书状态：步骤、缺失步骤、是否有任务在跑、各资产计数。
+
+    返回精简状态（不含大段分析成果）；要成果正文请调用 get_analysis_results。
+    """
+
+    data = _guarded_sync(lambda: _analysis_api("GET", f"/books/{book_id}/analyze-all/status"))
+    keys = ("book", "snapshot", "steps", "missing_steps", "active",
+            "pipeline", "running_tasks", "counts")
+    return {key: data.get(key) for key in keys if key in data}
+
+
+@mcp.tool()
+def get_analysis_results(book_id: int, section: str = "all") -> dict[str, Any]:
+    """获取拆书产出的聚合结果。
+
+    section=all（全部）/ overall_style（文风）/ wenxi（文戏）/
+    xingxi（性爱戏）/ adaptive（粗纲、人物、细纲、事件卡等）/ exports（导出记录）。
+    """
+
+    data = _guarded_sync(lambda: _analysis_api("GET", f"/books/{book_id}/analyze-all/status"))
+    results = data.get("results") or {}
+    if section and section != "all":
+        if section not in results:
+            raise ValueError(f"未知 section={section!r}；可用：all, {', '.join(results.keys())}")
+        return {section: results[section]}
+    return results
+
+
+@mcp.tool()
+def get_analysis_assets(
+    book_id: int,
+    asset_type: str | None = None,
+    status: str | None = None,
+    include_content: bool = False,
+    limit: int = 200,
+) -> dict[str, Any]:
+    """列出拆书资产（style_profile / chapter_outline / character_profile 等）。
+
+    include_content=False 只返回元数据；=True 时带出每条资产的 content 正文。
+    """
+
+    from urllib.parse import urlencode
+
+    query: dict[str, Any] = {"limit": max(1, min(int(limit), 2000))}
+    if asset_type:
+        query["asset_type"] = asset_type
+    if status:
+        query["status"] = status
+    suffix = "?" + urlencode(query)
+    data = _guarded_sync(lambda: _analysis_api("GET", f"/books/{book_id}/adaptive/assets{suffix}"))
+    assets = data.get("assets") or []
+    if not include_content:
+        assets = [{k: v for k, v in item.items() if k not in ("content",)} for item in assets]
+    return {"count": data.get("count", len(assets)), "assets": assets}
+
+
+@mcp.tool()
+def get_analysis_asset(book_id: int, asset_id: str) -> dict[str, Any]:
+    """读取单个拆书资产的完整内容、历史修订与依赖关系。"""
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/books/{book_id}/adaptive/assets/{asset_id}",
+    ))
+
+
+@mcp.tool()
+def start_analysis(
+    book_id: int,
+    mode: str = "full",
+    steps: list[str] | None = None,
+    ranges: list[Any] | None = None,
+    config: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """启动拆书任务。
+
+    mode=full：一键全分析（默认全链）；mode=fill：只补缺失/失败步骤；
+    mode=pipeline：按 steps 指定的子集启动（steps 如 ["STYLE_SAMPLE","PLOT_SKIM"]，
+    ranges 如 [[1,50]] 或 ["1-50"]）。
+    """
+
+    mode_norm = (mode or "full").strip().lower()
+    config = config or {}
+    parsed_ranges = _normalize_ranges(ranges)
+    if mode_norm in ("full", "analyze", "analyze-all", "analyze_all"):
+        payload: dict[str, Any] = {"config": config}
+        if parsed_ranges:
+            payload["ranges"] = parsed_ranges
+        return _guarded_sync(lambda: _analysis_api(
+            "POST", f"/books/{book_id}/analyze-all", payload,
+        ))
+    if mode_norm == "fill":
+        payload = {"config": config}
+        if parsed_ranges:
+            payload["ranges"] = parsed_ranges
+        return _guarded_sync(lambda: _analysis_api(
+            "POST", f"/books/{book_id}/analyze-all/fill", payload,
+        ))
+    if mode_norm == "pipeline":
+        payload = {"config": config}
+        if steps:
+            payload["steps"] = [str(step).strip().upper() for step in steps if str(step).strip()]
+        if parsed_ranges:
+            payload["ranges"] = parsed_ranges
+        return _guarded_sync(lambda: _analysis_api(
+            "POST", f"/books/{book_id}/adaptive/pipeline", payload,
+        ))
+    raise ValueError("mode 只能是 full / fill / pipeline")
+
+
+@mcp.tool()
+def control_analysis(book_id: int, action: str) -> dict[str, Any]:
+    """暂停 / 恢复 / 停止一本书的全部自适应任务。action=pause|resume|stop。"""
+
+    action_norm = (action or "").strip().lower()
+    if action_norm not in {"pause", "resume", "stop"}:
+        raise ValueError("action 只能是 pause / resume / stop")
+    return _guarded_sync(lambda: _analysis_api(
+        "POST", f"/books/{book_id}/adaptive/{action_norm}", {},
+    ))
+
+
+@mcp.tool()
+def get_analysis_tasks(
+    book_id: int,
+    status: str | None = None,
+    task_type: str | None = None,
+    include_result: bool = False,
+    limit: int = 50,
+) -> dict[str, Any]:
+    """列出某本书的分析任务（可按 status / task_type 过滤）。"""
+
+    from urllib.parse import urlencode
+
+    query: dict[str, Any] = {"limit": max(1, min(int(limit), 500))}
+    if status:
+        query["status"] = status
+    if task_type:
+        query["task_type"] = task_type
+    data = _guarded_sync(lambda: _analysis_api(
+        "GET", f"/books/{book_id}/adaptive/tasks?{urlencode(query)}",
+    ))
+    tasks = data.get("tasks") or []
+    if not include_result:
+        tasks = [{k: v for k, v in task.items() if k != "result"} for task in tasks]
+    return {"tasks": tasks}
+
+
+@mcp.tool()
+def get_analysis_task(book_id: int, task_id: str) -> dict[str, Any]:
+    """读取单个分析任务详情（进度、结果、错误）。"""
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/books/{book_id}/adaptive/tasks/{task_id}",
+    ))
+
+
+@mcp.tool()
+def control_task(book_id: int, task_id: str, action: str) -> dict[str, Any]:
+    """控制单个任务：action=pause|resume|cancel。"""
+
+    action_norm = (action or "").strip().lower()
+    if action_norm not in {"pause", "resume", "cancel"}:
+        raise ValueError("action 只能是 pause / resume / cancel")
+    return _guarded_sync(lambda: _analysis_api(
+        "POST", f"/books/{book_id}/adaptive/tasks/{task_id}/{action_norm}", {},
+    ))
+
+
+@mcp.tool()
+def start_outline(book_id: int, chapter_start: int, chapter_end: int,
+                  config: dict[str, Any] | None = None) -> dict[str, Any]:
+    """为指定章节范围生成/补充分章细纲（OUTLINE_RANGE 独立任务）。"""
+
+    payload = {"chapter_start": int(chapter_start), "chapter_end": int(chapter_end),
+               "config": config or {}}
+    return _guarded_sync(lambda: _analysis_api(
+        "POST", f"/books/{book_id}/adaptive/outline", payload,
+    ))
+
+
+@mcp.tool()
+def get_outline_ranges(book_id: int) -> dict[str, Any]:
+    """查看已生成的细纲章节范围和默认范围。"""
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/books/{book_id}/adaptive/outline-ranges",
+    ))
+
+
+@mcp.tool()
+def export_analysis(book_id: int, mode: str = "initial", validate: bool = True) -> dict[str, Any]:
+    """导出拆书包（zip）：mode=initial|incremental|correction。返回 zip 路径和下载 URL。"""
+
+    mode_norm = (mode or "initial").strip().lower()
+    if mode_norm not in {"initial", "incremental", "correction"}:
+        raise ValueError("mode 只能是 initial / incremental / correction")
+    return _guarded_sync(lambda: _analysis_api(
+        "POST", f"/books/{book_id}/adaptive/export/{mode_norm}", {"validate": bool(validate)},
+    ))
+
+
+@mcp.tool()
+def list_analysis_exports(book_id: int) -> dict[str, Any]:
+    """列出某本书已生成的全部导出包。"""
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/books/{book_id}/adaptive/exports",
+    ))
+
+
+@mcp.tool()
+def get_llm_usage(
+    book_id: int | None = None,
+    task_type: str | None = None,
+    since_hours: float | None = None,
+    group_by: str = "task_type",
+) -> dict[str, Any]:
+    """模型用量统计：按任务类型 / 模型 / 天 / 书汇总 token、耗时、缓存命中与失败数。"""
+
+    from urllib.parse import urlencode
+
+    query: dict[str, Any] = {"group_by": group_by}
+    if book_id is not None:
+        query["book_id"] = int(book_id)
+    if task_type:
+        query["task_type"] = task_type
+    if since_hours is not None:
+        query["since_hours"] = float(since_hours)
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/adaptive/usage?{urlencode(query)}",
+    ))
+
+
+@mcp.tool()
+def get_progress_logs(
+    book_id: int | None = None,
+    task_id: str | None = None,
+    limit: int = 100,
+) -> dict[str, Any]:
+    """自适应拆书的进度日志（拆到第几章 / 第几批 / 每次模型调用与耗时）。"""
+
+    from urllib.parse import urlencode
+
+    query: dict[str, Any] = {"limit": max(1, min(int(limit), 1000))}
+    if book_id is not None:
+        query["book_id"] = int(book_id)
+    if task_id:
+        query["task_id"] = task_id
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/adaptive/progress-logs?{urlencode(query)}",
+    ))
+
+
+@mcp.tool()
+def get_recent_logs(
+    limit: int = 100,
+    level: str | None = None,
+    book_id: int | None = None,
+    stage: str | None = None,
+    contains: str | None = None,
+) -> dict[str, Any]:
+    """全局最近日志（可按 level / book_id / stage / 关键字过滤）。"""
+
+    from urllib.parse import urlencode
+
+    query: dict[str, Any] = {"limit": max(1, min(int(limit), 1000))}
+    if level:
+        query["level"] = level
+    if book_id is not None:
+        query["book_id"] = int(book_id)
+    if stage:
+        query["stage"] = stage
+    if contains:
+        query["contains"] = contains
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/logs/recent?{urlencode(query)}",
+    ))
+
+
+
+@mcp.tool()
+def get_active_tasks(logs: int = 5) -> dict[str, Any]:
+    """所有书当前正在跑的自适应任务（running / pending / paused）与进度，附带最近进度日志。"""
+
+    from urllib.parse import urlencode
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/activities?{urlencode({'logs': int(logs)})}",
+    ))
+
+
+@mcp.tool()
+def get_book_activity(book_id: int, logs: int = 50) -> dict[str, Any]:
+    """单本书当前在跑的任务、该任务的进度日志与最近已完成任务。"""
+
+    from urllib.parse import urlencode
+
+    return _guarded_sync(lambda: _analysis_api(
+        "GET", f"/activities/books/{int(book_id)}?{urlencode({'logs': int(logs)})}",
+    ))
+
+
+@mcp.tool()
+def stop_activity_task(book_id: int, task_id: str) -> dict[str, Any]:
+    """停止一本书正在运行的自适应任务（按 task_id）。"""
+
+    return _guarded_sync(lambda: _analysis_api(
+        "POST", f"/activities/books/{int(book_id)}/tasks/{task_id}/stop", {},
+    ))
+
+
 def main() -> None:
     mcp.run(transport="stdio")
 

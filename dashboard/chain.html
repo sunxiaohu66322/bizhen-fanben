@@ -37,21 +37,30 @@
 <body>
 <header><div class="head">
   <div class="mark">总</div>
-  <div><div class="brand">总控 · 一键整条链</div><div class="subtitle">索引 → 长篇分析 → 大纲 → 细纲 → 人物卡；每步都能单独重跑</div></div>
+  <div><div class="brand">总控 · 一键整条链</div><div class="subtitle">索引 → 长篇分析 → 大纲 → 细纲 → 人物卡 → 复写包 → 拆书资产；已完成自动跳过，只补没做的</div></div>
   <div class="bar">
     <label class="field">书籍<select id="book"></select></label>
-    <button id="run" class="primary" type="button">一键跑通</button>
+    <button id="run" class="primary" type="button">一键补齐</button>
     <a class="plain" href="/dashboard" style="text-decoration:none;color:inherit">返回观察台</a>
+    <a class="plain" href="/library" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">资料管理</a>
   </div>
 </div>
 <div id="sysbar" style="padding:8px 18px 0;font-size:12px;color:#6b665c">正在读取模型状态…</div>
 </header>
 <main>
-  <div class="row"><div id="status" class="status">选一本书，点「一键跑通」。</div></div>
+  <div class="row"><div id="status" class="status">选一本书，点「一键补齐」——已经完成的步骤会自动跳过。</div></div>
+  <div class="row">
+    <button id="ctl-run" class="primary" type="button">▶ 运行 / 继续</button>
+    <button id="ctl-pause" class="plain" type="button">⏸ 暂停</button>
+    <button id="ctl-stop" class="plain" type="button">⏹ 停止</button>
+    <span class="hint" id="ctl-note">读取控制状态…</span>
+  </div>
   <div class="steps" id="steps"></div>
   <div class="row" id="actions"></div>
 
   <div class="panel"><h2>产物</h2><div class="links" id="links"></div><p class="hint" id="meta"></p></div>
+
+  <div class="panel"><h2>运行日志</h2><p class="hint" id="runhead" style="margin:0 0 8px">选择书籍后显示当前流程的实时状态。</p><pre id="runlog">（暂无）</pre></div>
 
   <div class="panel"><h2>模型调用（最近 20 条）</h2><pre id="log">读取中…</pre></div>
 </main>
@@ -66,6 +75,8 @@ const STAGES = [
   {key: 'outline', label: '大纲'},
   {key: 'beats', label: '细纲'},
   {key: 'cards', label: '人物卡'},
+  {key: 'pack', label: '复写包'},
+  {key: 'export', label: '拆书资产'},
 ];
 
 function setStatus(text, error) {
@@ -142,11 +153,14 @@ async function selectBook(id) {
     setStatus(`当前流程 #${pipelineId}：${pipeline.status} · 阶段 ${pipeline.stage}`
       + (pipeline.error ? ` · ${pipeline.error}` : ''));
     if (pipeline.run_id) revealLinks(pipeline.run_id);
+    loadChainLog(pipelineId);
     if (pipeline.status === 'running') startPolling();
   } catch (err) {
     pipelineId = null;
     renderSteps({});
-    setStatus('这本书还没有跑过一键流程，点「一键跑通」。');
+    $('runhead').textContent = '这本书还没有流程记录。';
+    $('runlog').textContent = '（暂无）';
+    setStatus('这本书还没有跑过一键流程，点「一键补齐」。');
   }
 }
 
@@ -158,6 +172,8 @@ function revealLinks(runId) {
     ['细纲合集', `/longform/runs/${runId}/beats.json`],
     ['人物卡 MD', `/longform/runs/${runId}/cards.md`],
     ['复写包', `/longform/runs/${runId}/rewrite-pack.json`],
+    ['YXH 接书包（ZIP）', `/longform/runs/${runId}/yxh-pack.zip`],
+    ['导出全部（ZIP）', `/longform/runs/${runId}/export-all.zip`],
     ['成书 MD', `/longform/runs/${runId}/book.md`],
     ['成书 TXT', `/longform/runs/${runId}/book.txt`],
     ['长篇分析页', '/longform'],
@@ -173,6 +189,33 @@ function revealLinks(runId) {
   $('meta').textContent = `run #${runId}`;
 }
 
+const STEP_NAMES = {index:'索引', analysis:'长篇分析', outline:'大纲', beats:'细纲', cards:'人物卡', pack:'复写包', export:'拆书资产'};
+const STEP_STATES = {pending:'待做', running:'进行中', done:'完成', failed:'失败'};
+
+async function loadChainLog(id) {
+  if (!id) return;
+  try {
+    const data = await getJson(`/longform/chain/${id}/log?limit=150`);
+    const p = data.pipeline || {}, r = data.run || null;
+    const steps = Object.entries(p.steps || {}).map(([k, v]) => `${STEP_NAMES[k] || k}:${STEP_STATES[v] || v}`).join(' · ');
+    let head = `流程 #${p.id} · ${p.status || ''} · 当前阶段 ${p.stage || ''}`;
+    if (steps) head += ` ｜ ${steps}`;
+    if (r) head += ` ｜ run #${r.id} ${r.status}/${r.stage} 批次 ${r.completed_batches}/${r.total_batches} 失败 ${r.failed_batches} 覆盖 ${((r.coverage || 0) * 100).toFixed(1)}%`;
+    if (p.error) head += ` ｜ 错误：${p.error}`;
+    $('runhead').textContent = head;
+    const lines = (data.logs || []).slice().reverse().map((e) => {
+      const t = String(e.created_at || '').replace('T', ' ').slice(11, 19);
+      const lvl = String(e.level || 'info').toUpperCase();
+      const stage = e.stage ? `[${e.stage}] ` : '';
+      const ms = e.elapsed_ms ? ` (${e.elapsed_ms}ms)` : '';
+      return `${t} ${lvl} ${stage}${e.message || ''}${ms}`;
+    });
+    $('runlog').textContent = lines.join('\n') || '（暂无运行日志）';
+  } catch (err) {
+    $('runhead').textContent = '运行日志读取失败：' + err.message;
+  }
+}
+
 function startPolling() {
   if (timer) return;
   timer = setInterval(async () => {
@@ -183,6 +226,7 @@ function startPolling() {
       setStatus(`流程 #${pipeline.id}：${pipeline.status} · 阶段 ${pipeline.stage}`
         + (pipeline.error ? ` · ${pipeline.error}` : ''));
       if (pipeline.run_id) revealLinks(pipeline.run_id);
+      loadChainLog(pipelineId);
       if (pipeline.status !== 'running') { clearInterval(timer); timer = null; }
     } catch (err) {
       setStatus('轮询失败：' + err.message, true);
@@ -220,11 +264,14 @@ $('run').onclick = async () => {
   try {
     const result = await getJson(`/books/${bookId}/chain`, {
       method: 'POST', headers: {'Content-Type': 'application/json'},
-      body: JSON.stringify({all_beats: false, cards: true}),
+      body: JSON.stringify({all_beats: true, cards: true}),
     });
     pipelineId = result.pipeline_id;
-    setStatus(`已启动流程 #${pipelineId}，分析跑完会自动出大纲与前几章细纲。`);
+    setStatus(result.already_running
+      ? `流程 #${pipelineId} 已经在跑，直接继续看它的进度（不会重复开一条）。`
+      : `已启动补齐流程 #${pipelineId}：已完成的步骤会自动跳过，只补还没做的（会跑完全部细纲与拆书资产）。`);
     startPolling();
+    loadChainLog(pipelineId);
     await loadLog();
   } catch (err) {
     setStatus('启动失败：' + err.message, true);
@@ -235,10 +282,50 @@ $('run').onclick = async () => {
 
 $('book').onchange = (event) => selectBook(event.target.value);
 
+let CTL = {run: null, pipeline: null};
+function updateCtlUI() {
+  const run = CTL.run, pipe = CTL.pipeline;
+  const running = !!(run && run.status === 'running'), paused = !!(run && run.status === 'paused');
+  const stageRunning = !!(pipe && pipe.status === 'running');
+  $('ctl-pause').disabled = !running;
+  $('ctl-stop').disabled = !(running || paused || stageRunning);
+  $('ctl-run').disabled = running || paused || stageRunning || !bookId;
+  let text = '空闲 · 没有在跑的任务';
+  if (running) text = `运行中：${run.title} #${run.book_id} · ${run.stage} · ${run.completed_batches}/${run.total_batches} 批`;
+  else if (paused) text = `已暂停：${run.title} #${run.book_id}（点「运行 / 继续」原地接着跑）`;
+  else if (stageRunning) text = `运行中：${pipe.title} #${pipe.book_id} · 阶段 ${pipe.stage}（大纲/细纲/导出阶段只能停止）`;
+  $('ctl-note').textContent = text;
+}
+async function loadControl() {
+  try { CTL = await getJson('/control/state'); } catch (e) {}
+  updateCtlUI();
+}
+$('ctl-run').onclick = async () => {
+  if (CTL.run && CTL.run.status === 'paused') {
+    await fetch(api + '/control/resume', {method: 'POST'});
+  } else if (bookId) {
+    await fetch(api + '/books/' + bookId + '/chain', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({all_beats: true, cards: true})});
+  }
+  await loadControl();
+  if (bookId) selectBook(String(bookId));
+};
+$('ctl-pause').onclick = async () => {
+  await fetch(api + '/control/pause', {method: 'POST'});
+  await loadControl();
+};
+$('ctl-stop').onclick = async () => {
+  if (!confirm('确定停止当前任务？\n已完成的批次与文件会保留，之后可以再点「一键补齐」续跑。')) return;
+  await fetch(api + '/control/stop', {method: 'POST'});
+  await loadControl();
+  if (bookId) selectBook(String(bookId));
+};
+
 renderSteps({});
 loadBooks();
 loadLog();
+loadControl();
 setInterval(loadLog, 15000);
+setInterval(loadControl, 3000);
 </script>
 </body>
 </html>

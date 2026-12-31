@@ -162,6 +162,46 @@ def test_add_new_book_rejects_path_outside_roots(tmp_path: Path) -> None:
     assert response.status_code == 422
 
 
+def test_add_new_book_accepts_gbk_text_path(tmp_path: Path) -> None:
+    source = tmp_path / "gbk.txt"
+    source.write_bytes("第一章\n\n正文。".encode("gbk"))
+    repository = FakeRepository()
+    settings = Settings(_env_file=None, allowed_source_roots=str(tmp_path))
+    app.dependency_overrides[get_repository] = lambda: repository
+    app.dependency_overrides[get_app_settings] = lambda: settings
+    try:
+        response = TestClient(app).post(
+            "/api/v1/books",
+            json={"source_path": str(source), "title": "国标小说", "author": "作者"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    assert response.json()["source_format"] == "txt"
+    assert repository.get_book(response.json()["book_id"])["source_path"] == str(source.resolve())
+
+
+def test_add_new_book_accepts_pdf_path(tmp_path: Path) -> None:
+    from tests.fixtures.build_synthetic_pdf import write_synthetic_pdf
+
+    source = write_synthetic_pdf(tmp_path / "novel.pdf", "Chapter 1\nHello PDF novel")
+    repository = FakeRepository()
+    settings = Settings(_env_file=None, allowed_source_roots=str(tmp_path))
+    app.dependency_overrides[get_repository] = lambda: repository
+    app.dependency_overrides[get_app_settings] = lambda: settings
+    try:
+        response = TestClient(app).post(
+            "/api/v1/books",
+            json={"source_path": str(source), "title": "PDF 小说", "author": "作者"},
+        )
+    finally:
+        app.dependency_overrides.clear()
+
+    assert response.status_code == 201
+    assert response.json()["source_format"] == "txt"
+
+
 def test_start_index_txt_starts_from_splitting(tmp_path: Path) -> None:
     repository = FakeRepository()
     repository.books[7] = _book(book_id=7, source_format="txt")

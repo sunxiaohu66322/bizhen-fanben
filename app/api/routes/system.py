@@ -184,7 +184,8 @@ def backend_status(settings: Settings = Depends(get_app_settings)) -> dict[str, 
             meta = BASE_META.get(backend, {"label": str(row.get("name") or backend), "role": "other"})
             # 2026-12-06 主人要求：本页只列「书籍流水线真正会用到」的底座。
             # STT / ComfyUI / 换脸台 / FreeVideo 与拆书无关，不进这张表。
-            if meta["role"] not in {"chat", "embed"}:
+            # 8010 只保留聊天主模型（Strata / Magnitude）；Ollama 嵌入不再需要
+            if meta["role"] != "chat":
                 continue
             running = str(row.get("status") or "") == "running"
             bases.append({
@@ -202,22 +203,6 @@ def backend_status(settings: Settings = Depends(get_app_settings)) -> dict[str, 
             })
     except Exception as exc:  # noqa: BLE001
         console_error = f"模型管理台（{LOCAL_CONSOLE}）不可用：{exc}"[:240]
-
-    ollama = _ollama_status()
-    bases.append({
-        "key": "ollama",
-        "label": "Ollama（向量嵌入）",
-        "name": "、".join(ollama.get("models") or []) or "Ollama",
-        "role": "embed",
-        "running": bool(ollama.get("reachable")),
-        "status": "running" if ollama.get("reachable") else "idle",
-        "port": 11434,
-        "ctx": None,
-        "note": "嵌入模型 nomic-embed-text（768 维）· 由 Windows 侧常驻进程管理",
-        "actions": [],
-        "source": "direct",
-        "error": ollama.get("error"),
-    })
 
     main_probe = _probe_health(_magnitude_root(settings.llm_base_url) or STRATA_ROOT)
     return {
@@ -252,9 +237,17 @@ def backend_control(name: str, action: str) -> dict[str, Any]:
         }
     try:
         with httpx.Client(timeout=900.0) as client:
+            payload: dict[str, Any] = {"backend": target, "key": target, "action": act}
+            if act in {"stop", "release", "task_stop"}:
+                # 9100 控制台要求停用动作带一次性点击令牌（页面手动点「停止」也走同一条链路）
+                tok_resp = client.get(f"{LOCAL_CONSOLE}/api/models/stop_token")
+                tok_resp.raise_for_status()
+                token = str((tok_resp.json() or {}).get("token") or "")
+                payload["confirm_user_stop"] = True
+                payload["stop_token"] = token
             response = client.post(
                 f"{LOCAL_CONSOLE}/api/models/act",
-                json={"backend": target, "key": target, "action": act},
+                json=payload,
             )
             response.raise_for_status()
             data = response.json() or {}
@@ -274,6 +267,8 @@ def recent_logs(
     limit: int = 120,
     level: str | None = None,
     book_id: int | None = None,
+    stage: str | None = None,
+    contains: str | None = None,
     repository: PostgresRepository = Depends(get_repository),
 ) -> dict[str, Any]:
     """全局最近日志：不选书也能看到整条流水线在干什么。"""
@@ -281,7 +276,8 @@ def recent_logs(
     from app.services import run_log
 
     limit = max(1, min(int(limit or 120), 1000))
-    rows = run_log.list_logs(repository.engine, level=level, limit=limit, book_id=book_id)
+    rows = run_log.list_logs(repository.engine, level=level, limit=limit,
+                             book_id=book_id, stage=stage, contains=contains)
     return {"count": len(rows), "logs": rows}
 
 
@@ -289,165 +285,80 @@ def recent_logs(
 def active_pipeline(
     repository: PostgresRepository = Depends(get_repository),
 ) -> dict[str, Any]:
-    """每本书现在走到哪一步、走到百分之几。页面顶部进度条用这个。"""
+    """精简版进度源：每本书的基础状态 + 当前在跑的一键流程 / 长篇分析。"""
 
     with repository.engine.connect() as connection:
-        rows = connection.execute(
+        book_rows = connection.execute(
             text(
-                "select b.id, b.title, b.status, b.pipeline_note, "
-                "b.current_version, b.total_chapters, b.total_scenes, "
-                "b.selected_scenes, b.discarded_scenes, b.updated_at, "
-                "(select j.id from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_id, "
-                "(select j.stage from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_stage, "
-                "(select j.status from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_status, "
-                "(select j.done_items from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_done, "
-                "(select j.total_items from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_total, "
-                "(select round(extract(epoch from (now() - j.started_at))::numeric, 0) "
-                " from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_elapsed_seconds, "
-                "(select round(extract(epoch from (now() - j.heartbeat_at))::numeric, 0) "
-                " from index_jobs j where j.book_id = b.id "
-                " and j.status in ('running','leased','queued','retrying') "
-                " order by j.id desc limit 1) as job_heartbeat_ago "
-                "from books b order by b.id"
+                "select id, title, status, current_version, total_chapters, updated_at "
+                "from books order by id"
             )
-        ).all()
-        # annotate / embed 这些阶段不往 index_jobs.done_items 写字：annotate_book()
-        # 没接进度回调，done_items 永远是 0，只靠 job_done 页面就永远卡在 0%。
-        # 真进度只能从 scenes 的状态列反推：annotated + failed_permanent = 已处理，
-        # reference_status='selected' = 应处理总数。
-        scene_rows = connection.execute(
+        ).mappings().all()
+        run = connection.execute(
             text(
-                "select book_id, "
-                "count(*) filter (where reference_status = 'selected') as sel, "
-                "count(*) filter (where annotate_status = 'annotated') as ann_done, "
-                "count(*) filter (where annotate_status = 'failed_permanent') as ann_fail, "
-                "count(*) filter (where annotate_status = 'running') as ann_running, "
-                "count(*) filter (where annotate_status = 'pending') as ann_pending, "
-                "count(*) filter (where index_status = 'indexed') as idx_done, "
-                "count(*) as total_scenes "
-                "from scenes group by book_id"
-            )
-        ).all()
-
-    scene_stats = {int(r._mapping["book_id"]): dict(r._mapping) for r in scene_rows}
-
-    books: list[dict[str, Any]] = []
-    current: dict[str, Any] | None = None
-    for row in rows:
-        item = dict(row._mapping)
-        total = item.get("job_total") or 0
-        done = item.get("job_done") or 0
-        ss = scene_stats.get(int(item["id"])) or {}
-        sel = int(ss.get("sel") or 0)
-        stage = str(item.get("job_stage") or "")
-        # 按阶段把 done/total 换成 scenes 里的真实计数
-        if stage == "annotate" and sel:
-            total = sel
-            done = int(ss.get("ann_done") or 0) + int(ss.get("ann_fail") or 0)
-        elif stage in {"embed", "store", "sync"} and sel:
-            total = sel
-            done = int(ss.get("idx_done") or 0)
-        item["job_done"], item["job_total"] = done, total
-        item["percent"] = round(min(100.0, done * 100.0 / total), 1) if total else None
-        # 每本书每个阶段的开关式进度，页面按书显示
-        item["stages"] = {
-            "select": {"done": sel, "total": int(ss.get("total_scenes") or 0)},
-            "annotate": {
-                "done": int(ss.get("ann_done") or 0) + int(ss.get("ann_fail") or 0),
-                "total": sel,
-                "failed": int(ss.get("ann_fail") or 0),
-                "running": int(ss.get("ann_running") or 0),
-                "pending": int(ss.get("ann_pending") or 0),
-            },
-            "embed": {"done": int(ss.get("idx_done") or 0), "total": sel},
-        }
-        if isinstance(item.get("updated_at"), object) and item.get("updated_at") is not None:
-            item["updated_at"] = str(item["updated_at"])
-        books.append(item)
-        if current is None and str(item.get("job_status") or "") in {"running", "leased"}:
-            current = {
-                "book_id": item["id"],
-                "title": item["title"],
-                "stage": item.get("job_stage"),
-                "status": item.get("job_status"),
-                "done": done,
-                "total": total,
-                "percent": item["percent"],
-                "elapsed_seconds": item.get("job_elapsed_seconds"),
-                "heartbeat_ago": item.get("job_heartbeat_ago"),
-                "note": item.get("pipeline_note"),
-                "stages": item.get("stages"),
-            }
-    # 索引之外还有两条长活：全书蒸馏、长篇分析。它们不写 index_jobs，
-    # 不接进来页面就永远显示「没有任务」，而机器其实在跑两小时。
-    extra: dict[str, Any] = {}
-    lf = ds = None
-    try:
-        with repository.engine.connect() as connection:
-            lf = connection.execute(text(
-                "select lr.id, lr.book_id, b.title, lr.status, lr.stage, "
-                "lr.total_batches, lr.completed_batches, lr.failed_batches, "
+                "select lr.id as run_id, lr.book_id, b.title, lr.status, lr.stage, "
+                "lr.total_batches, lr.completed_batches, lr.failed_batches, lr.coverage, "
+                "round(extract(epoch from (now() - lr.created_at))::numeric, 0) as elapsed_seconds, "
                 "round(extract(epoch from (now() - lr.updated_at))::numeric, 0) as idle_seconds "
                 "from longform_runs lr join books b on b.id = lr.book_id "
-                "where lr.status in ('running','queued','paused','recovered') "
+                "where lr.status = 'running' "
                 "order by lr.id desc limit 1"
-            )).first()
-            ds = connection.execute(text(
-                "select d.book_id, b.title from book_distillations d "
-                "join books b on b.id = d.book_id where d.status = 'running' "
-                "order by d.id desc limit 1"
-            )).first()
-    except Exception:  # noqa: BLE001
-        lf = ds = None
+            )
+        ).mappings().first()
+        pipe = None
+        if run is None:
+            pipe = connection.execute(
+                text(
+                    "select p.id, p.book_id, b.title, p.status, p.stage, p.run_id, p.steps "
+                    "from longform_pipelines p join books b on b.id = p.book_id "
+                    "where p.status = 'running' order by p.id desc limit 1"
+                )
+            ).mappings().first()
 
-    if lf is not None:
-        row = dict(lf._mapping)
-        total = int(row.get("total_batches") or 0)
-        done = int(row.get("completed_batches") or 0)
-        info = {
-            "run_id": row["id"], "book_id": row["book_id"], "title": row["title"],
-            "status": row["status"], "stage": row["stage"], "done": done, "total": total,
-            "failed": int(row.get("failed_batches") or 0),
-            "percent": round(min(100.0, done * 100.0 / total), 1) if total else None,
-            "idle_seconds": row.get("idle_seconds"),
-        }
-        extra["longform"] = info
-        if current is None and str(row.get("status")) in {"running", "recovered", "queued", "paused"}:
-            current = {
-                "kind": "longform",
-                "book_id": row["book_id"], "title": row["title"],
-                "stage": f"longform:{row['stage']}",
-                "status": row["status"], "done": done, "total": total,
-                "percent": info["percent"],
-                "elapsed_seconds": None,
-                "heartbeat_ago": row.get("idle_seconds"),
-                "failed": info["failed"],
-                "note": f"长篇分析 · 失败批次 {info['failed']}",
-            }
-    if ds is not None and current is None:
-        row = dict(ds._mapping)
+    books: list[dict[str, Any]] = []
+    for row in book_rows:
+        item = dict(row)
+        if item.get("updated_at") is not None:
+            item["updated_at"] = str(item["updated_at"])
+        books.append(item)
+
+    current = None
+    if run is not None:
+        r = dict(run)
+        total = int(r.get("total_batches") or 0)
+        done = int(r.get("completed_batches") or 0)
         current = {
-            "kind": "distill", "book_id": row["book_id"], "title": row["title"],
-            "stage": "distill", "status": "running", "done": 0, "total": 0,
-            "percent": None, "heartbeat_ago": None, "note": "全书蒸馏进行中",
+            "kind": "longform",
+            "book_id": r["book_id"], "title": r["title"],
+            "run_id": r["run_id"], "stage": f"longform:{r['stage']}",
+            "status": r["status"], "done": done, "total": total,
+            "failed": int(r.get("failed_batches") or 0),
+            "percent": round(min(100.0, done * 100.0 / total), 1) if total else None,
+            "elapsed_seconds": r.get("elapsed_seconds"),
+            "heartbeat_ago": r.get("idle_seconds"),
+            "note": f"长篇分析 run #{r['run_id']} · {r['stage']} · 覆盖 {round(float(r.get('coverage') or 0) * 100, 1)}%",
         }
-    if current is not None:
-        current.setdefault("kind", "index")
-
-    return {"books": books, "current": current, "longform": extra.get("longform"),
-            "server_time": time.time()}
+    elif pipe is not None:
+        info = dict(pipe)
+        steps = info.get("steps") or {}
+        if isinstance(steps, str):
+            import json as _json
+            try:
+                steps = _json.loads(steps)
+            except ValueError:
+                steps = {}
+        done = sum(1 for v in steps.values() if v == "done")
+        total = max(7, len(steps))
+        current = {
+            "kind": "chain",
+            "book_id": info["book_id"], "title": info["title"],
+            "run_id": info.get("run_id"), "stage": info["stage"],
+            "status": "running", "done": done, "total": total,
+            "percent": round(done * 100.0 / total, 1),
+            "elapsed_seconds": None, "heartbeat_ago": None,
+            "note": f"一键整条链 #{info['id']} · 阶段 {info['stage']}",
+        }
+    return {"books": books, "current": current, "server_time": time.time()}
 
 
 @router.get("/system/status")
@@ -465,14 +376,7 @@ def system_status(
     except Exception as exc:  # noqa: BLE001
         dependencies["postgres"] = {"status": "error", "error": str(exc)[:160]}
 
-    try:
-        import httpx as _httpx
-
-        with _httpx.Client(timeout=4.0) as client:
-            client.get(f"{settings.qdrant_url}/collections").raise_for_status()
-        dependencies["qdrant"] = {"status": "ok"}
-    except Exception as exc:  # noqa: BLE001
-        dependencies["qdrant"] = {"status": "error", "error": str(exc)[:160]}
+    # 8010 不使用 Qdrant / 向量检索，不再探测
 
     probe = _probe_health(
         _magnitude_root(settings.llm_base_url) or settings.llm_base_url,

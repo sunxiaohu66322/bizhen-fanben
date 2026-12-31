@@ -18,6 +18,15 @@ _CHAPTER_PATTERNS = (
     re.compile(r"^\s*((?:序章|楔子|尾声|后记)(?:\s+.*)?)\s*$"),
 )
 _MARKDOWN_HEADING_RE = re.compile(r"^\s*#{1,6}\s+")
+# 中文网文常见的"1．标题 / （三）标题 / 五．标题"式分节标题。
+# 只在整行很短、且不含句末标点/引号时认作标题，避免把正文里的编号列表当成章节。
+_LOOSE_NUMBERED_TITLE_RE = re.compile(
+    r"^\s*(?:"
+    r"[（(]\s*(?:[0-9]{1,3}|[一二三四五六七八九十]{1,3})\s*[)）]"
+    r"|(?:[0-9]{1,3}|[一二三四五六七八九十]{1,3})\s*(?:[．、]|\.(?!\d))"
+    r")\s*\S.*$"
+)
+_TITLE_BODY_PUNCT_RE = re.compile(r"[。！？!?…\"“”「」『』]")
 _CONTROL_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _MULTI_BLANK_RE = re.compile(r"\n{3,}")
 
@@ -61,7 +70,15 @@ def is_chapter_title(line: str) -> bool:
     stripped = _MARKDOWN_HEADING_RE.sub("", line.strip()).strip()
     if not stripped or len(stripped) > 80:
         return False
-    return any(pattern.match(stripped) for pattern in _CHAPTER_PATTERNS)
+    if any(pattern.match(stripped) for pattern in _CHAPTER_PATTERNS):
+        return True
+    if (
+        len(stripped) <= 30
+        and _LOOSE_NUMBERED_TITLE_RE.match(stripped)
+        and not _TITLE_BODY_PUNCT_RE.search(stripped)
+    ):
+        return True
+    return False
 
 
 def _normalized_chapter_title(line: str) -> str:
@@ -207,3 +224,4 @@ def bounded_sample(
             "sampling configuration cannot satisfy max_chars"
         )
     return sample
+

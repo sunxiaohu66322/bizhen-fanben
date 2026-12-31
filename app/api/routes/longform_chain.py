@@ -43,9 +43,17 @@ def start_chain(
     if repository.get_book(book_id) is None:
         raise HTTPException(404, "book not found")
     service = _service(repository, settings)
+    running = service.latest_running(book_id)
+    if running is not None:
+        return {"pipeline_id": int(running["id"]), "book_id": book_id,
+                "status": str(running.get("status") or "running"), "already_running": True}
     options = payload or {}
     pipeline_id = service.create(book_id, options=options)
     if not service.start(pipeline_id):
+        running = service.latest_running(book_id)
+        if running is not None:
+            return {"pipeline_id": int(running["id"]), "book_id": book_id,
+                    "status": str(running.get("status") or "running"), "already_running": True}
         raise HTTPException(409, "这条书已经有流程在跑")
     return {"pipeline_id": pipeline_id, "book_id": book_id, "status": "running"}
 

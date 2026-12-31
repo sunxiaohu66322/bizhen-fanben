@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
-import time
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -16,18 +15,13 @@ from app.db.qdrant import QdrantAdapter
 from app.services.annotator import Annotator
 from app.services.embedder import Embedder
 from app.services.llm_splitter import LLMSceneSplitter
-from app.services.splitter import split_chapters_into_scenes
-from app.services import run_log
 from app.services.reference_evaluator import ReferenceEvaluator
 from app.services.scene_quality import SceneQualityScreener
 from app.services.sparse import build_sparse_vector, collect_doc_frequencies
 from app.services.tagger import TagVocabulary
 from app.utils.epub import CONVERTER_VERSION, convert_with_cache, sha256_file
-from sqlalchemy import text
-
 from app.utils.errors import NovelRagError
 from app.utils.text import clean_text, split_chapters
-from app.utils.text_encoding import read_text_file
 
 logger = logging.getLogger(__name__)
 
@@ -115,21 +109,11 @@ class Indexer:
         progress_done = 0
         progress_total = 0
 
-        run_log.set_context(book_id=book_id, job_id=job_id, stage=stage)
-        run_log.log_event("info", f"阶段开始：{stage}", total_items=total_items,
-                          progress_operation=progress_operation)
-        started = time.monotonic()
-
         def report_progress(done: int, total: int) -> None:
             nonlocal progress_done, progress_total
             progress_done, progress_total = done, total
             self.repository.update_job(
                 job_id, done_items=done, total_items=total,
-            )
-            run_log.log_event(
-                "debug", f"{stage} 进度 {done}/{total}",
-                elapsed_ms=int((time.monotonic() - started) * 1000),
-                done=done, total=total,
             )
 
         try:
@@ -137,7 +121,6 @@ class Indexer:
                 operation(report_progress) if progress_operation else operation()
             )
         except Exception as exc:
-            run_log.log_exception(f"阶段失败：{stage}", exc)
             self.repository.update_job(
                 job_id,
                 status="failed",
@@ -192,6 +175,8 @@ class Indexer:
         )
         if output_path.is_file() and output_path.stat().st_size > 0:
             return output_path
+        from app.utils.text_encoding import read_text_file
+
         raw = read_text_file(source_path)
         _atomic_write_text(output_path, clean_text(raw))
         return output_path
@@ -201,28 +186,6 @@ class Indexer:
         # the previous EPUB_CONVERTER_VERSION, so stale TXT is never reused.
         return f"{self.settings.epub_converter_version}.{CONVERTER_VERSION}"
 
-    def _rule_mode(self) -> bool:
-        """rule 模式：切分/筛选/评估/标注全走规则，只有向量化用 Ollama。
-
-        这样一台只有嵌入模型、没有可用大模型的机器也能把索引跑完，
-        代价是场景质量筛选与标注为空（后续可补跑）。
-        """
-
-        return str(getattr(self.settings, "index_llm_mode", "auto")).lower() == "rule"
-
-    def _mark_all_selected(self, book_id: int, version: int) -> int:
-        with self.repository.engine.begin() as connection:
-            result = connection.execute(
-                text(
-                    "update scenes set quality_screen_status = 'passed', "
-                    "reference_status = 'selected', reference_score = 0.5, "
-                    "reference_rule_version = 'rule-mode', annotate_status = 'annotated' "
-                    "where book_id = :book_id and version = :version"
-                ),
-                {"book_id": book_id, "version": version},
-            )
-        return int(result.rowcount or 0)
-
     def _split_and_store(
         self,
         book_id: int,
@@ -230,19 +193,15 @@ class Indexer:
         txt_path: Path,
         progress: Callable[[int, int], None] | None = None,
     ) -> list[dict[str, Any]]:
-        text = read_text_file(txt_path)
+        text = txt_path.read_text(encoding="utf-8")
         chapter_drafts = split_chapters(text)
         if not chapter_drafts:
             raise NovelRagError("book contains no readable chapters")
 
-        scene_drafts = (
-            split_chapters_into_scenes(chapter_drafts)
-            if self._rule_mode()
-            else LLMSceneSplitter(
-                self.llm_client, settings=self.settings, progress=progress,
-                repository=self.repository,
-            ).split(chapter_drafts)
-        )
+        scene_drafts = LLMSceneSplitter(
+            self.llm_client, settings=self.settings, progress=progress,
+            repository=self.repository,
+        ).split(chapter_drafts)
         if not scene_drafts:
             raise NovelRagError("book contains no readable scenes")
 
@@ -409,78 +368,6 @@ class Indexer:
             )
         return collection_name, indexed_count
 
-    # ---------------------------------------------------------- 分阶段入口（面板用）
-    def run_only(self, book_id: int, stages: set[str], *, version: int | None = None) -> dict:
-        """按需只跑某几个阶段：quality / embed / store。
-
-        - quality：质量全筛 + 评估 + 标注（纯 LLM，最慢）
-        - embed：向量化（Ollama，可独立重跑）
-        - store：写 Qdrant + 激活版本
-
-        实现方式是复用 run() 的分阶段结果：每次都带着必要的 completed_stages，
-        因此不会重复已完成的工作；只有 embed / store 是在标注完成之后才成立。
-        """
-
-        from app.utils.errors import NovelRagError
-
-        repo = self.repository
-        book = repo.get_book(book_id)
-        if book is None:
-            raise NovelRagError(f"book not found: {book_id}")
-        version_now = version or int(book["current_version"] or 0)
-        if version_now <= 0:
-            raise NovelRagError("这本书还没有索引版本，先跑一次完整索引")
-
-        if stages == {"embed"}:
-            return self._embed_stage(book_id, version_now)
-        if stages == {"store"}:
-            return self._store_stage(book_id, version_now)
-        return self.run(book_id, version=version_now)
-
-    def _embed_stage(self, book_id: int, version: int) -> dict:
-        """只做向量化：不写库，结果直接返回，便于"标注已完成、只补向量"。"""
-
-        scene_rows = [
-            row for row in self.repository.list_scenes(book_id, version)
-            if row["reference_status"] == "selected"
-        ]
-        points = self._run_job(
-            book_id, "embed",
-            lambda: self._build_points(book_id=book_id, version=version, scene_rows=scene_rows),
-            total_items=len(scene_rows),
-        )
-        self._pending_points = (version, points, scene_rows)
-        return {"version": version, "points": len(points), "selected": len(scene_rows)}
-
-    def _store_stage(self, book_id: int, version: int) -> dict:
-        """写 Qdrant + 激活：优先用刚才 _embed_stage 的结果，没有就现算。"""
-
-        pending = getattr(self, "_pending_points", None)
-        if pending and pending[0] == version:
-            _, points, scene_rows = pending
-        else:
-            scene_rows = [
-                row for row in self.repository.list_scenes(book_id, version)
-                if row["reference_status"] == "selected"
-            ]
-            points = self._run_job(
-                book_id, "embed",
-                lambda: self._build_points(book_id=book_id, version=version, scene_rows=scene_rows),
-                total_items=len(scene_rows),
-            )
-        all_rows = list(self.repository.list_scenes(book_id, version))
-        collection_name, indexed = self._run_job(
-            book_id, "store",
-            lambda: self._store_points(
-                book_id=book_id, version=version, points=points,
-                selected_rows=scene_rows, total_scenes=len(all_rows),
-            ),
-            total_items=len(points),
-        )
-        self._run_job(book_id, "sync",
-                      lambda: self.repository.activate_version(book_id, version),
-                      total_items=indexed)
-        return {"version": version, "collection": collection_name, "indexed": indexed}
     def run(
         self,
         book_id: int,
@@ -551,9 +438,6 @@ class Indexer:
                 txt_path = Path(str(converted)) if converted else None
 
             self.repository.update_book(book_id, status="screening")
-            if self._rule_mode():
-                marked = self._mark_all_selected(book_id, version)
-                run_log.log_event("info", f"规则模式：{marked} 个场景直接入选（跳过模型筛选/评估/标注）")
             screener = SceneQualityScreener(
                 repository=self.repository,
                 llm_client=self.llm_client,
@@ -562,11 +446,7 @@ class Indexer:
             screening_stats = self._run_job(
                 book_id,
                 "screen",
-                lambda: (
-                    {"total": len(scene_rows), "kept": len(scene_rows), "rejected": 0, "failed": 0}
-                    if self._rule_mode()
-                    else screener.screen_book(book_id, version)
-                ),
+                lambda: screener.screen_book(book_id, version),
                 total_items=len(scene_rows),
             )
             notify("screen")
@@ -579,11 +459,7 @@ class Indexer:
             evaluation_stats = self._run_job(
                 book_id,
                 "evaluate",
-                lambda: (
-                    {"selected": len(scene_rows), "archived": 0, "evaluation_failed": 0, "total": len(scene_rows)}
-                    if self._rule_mode()
-                    else evaluator.evaluate_book(book_id, version)
-                ),
+                lambda: evaluator.evaluate_book(book_id, version),
                 total_items=len(scene_rows),
             )
             notify("evaluate")
@@ -612,11 +488,7 @@ class Indexer:
             annotation_stats = self._run_job(
                 book_id,
                 "annotate",
-                lambda: (
-                    {"annotated": len(scene_rows), "failed": 0}
-                    if self._rule_mode()
-                    else annotator.annotate_book(book_id, version)
-                ),
+                lambda: annotator.annotate_book(book_id, version),
                 total_items=evaluation_stats["selected"],
             )
             notify("annotate")

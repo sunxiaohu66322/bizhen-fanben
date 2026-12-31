@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+import socket
 import subprocess
 import threading
 import time
@@ -26,10 +27,22 @@ class TruncatedOutputError(StorageError):
     这是可恢复的错误：上层放大 max_tokens 或拆小输入即可，不该当成模型故障。
     """
 
-# 单卡单实例：Magnitude 收到两个并发 chat 请求会直接把模型实例打死
-# （日志：model_instance_stopped → exit code 1）。
-# 全进程只允许一个请求在飞，后来的排队等。
+# 旧全局锁保留名字仅作兼容；现在按「端点 + 模型」分锁：
+# 同一个模型服务仍然串行（Magnitude 并发两个 chat 会打死实例），
+# 不同服务（网络 API / 本地 Magnitude / Ollama 小模型）可以同时跑。
 _GLOBAL_LLM_LOCK = threading.Lock()
+_LLM_LOCK_TABLE: dict[tuple[str, str], threading.Lock] = {}
+_LLM_LOCK_TABLE_GUARD = threading.Lock()
+
+
+def _endpoint_lock(base_url: str, model: str) -> threading.Lock:
+    key = (str(base_url or ""), str(model or ""))
+    with _LLM_LOCK_TABLE_GUARD:
+        lock = _LLM_LOCK_TABLE.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _LLM_LOCK_TABLE[key] = lock
+        return lock
 
 # 短请求（场景边界判断等）先试短系统提示，模型对短指令的跟随率明显更高
 SHORT_SYSTEM = "只输出一个 JSON 对象，不要解释，不要 Markdown。格式见用户消息。"
@@ -150,6 +163,8 @@ class OpenAICompatibleClient(JsonLLMClient):
         self.max_retries = max(0, self.settings.llm_max_retries)
         # 最近一次响应的引擎计时（Strata / llama.cpp 都会带 timings）
         self.last_timings: dict | None = None
+        # 最近一次响应的真实用量（OpenAI 协议 usage: prompt_tokens/completion_tokens）
+        self.last_usage: dict | None = None
         self.retry_backoff_seconds = max(
             0.0,
             self.settings.llm_retry_backoff_seconds,
@@ -161,6 +176,38 @@ class OpenAICompatibleClient(JsonLLMClient):
     def close(self) -> None:
         if self._owns_client:
             self.client.close()
+
+    def abort(self) -> None:
+        """中断在途请求：对底层 socket 做 shutdown，让本地模型服务立刻取消生成。"""
+
+        try:
+            transport = getattr(self.client, "_transport", None)
+            pool = getattr(transport, "_pool", None)
+            connections = list(getattr(pool, "connections", []) or [])
+        except Exception:  # noqa: BLE001
+            connections = []
+        for conn in connections:
+            try:
+                inner = getattr(conn, "_connection", conn)
+                stream = getattr(inner, "_network_stream", None)
+                sock = getattr(stream, "_sock", None) if stream is not None else None
+                if sock is None:
+                    sock = getattr(conn, "_sock", None)
+                if sock is not None:
+                    try:
+                        sock.shutdown(socket.SHUT_RDWR)
+                    except OSError:
+                        pass
+                    try:
+                        sock.close()
+                    except OSError:
+                        pass
+            except Exception:  # noqa: BLE001
+                pass
+        try:
+            self.close()
+        except Exception:  # noqa: BLE001
+            pass
 
     def _chat_endpoint(self) -> str:
         if self.base_url.endswith("/v1"):
@@ -186,6 +233,9 @@ class OpenAICompatibleClient(JsonLLMClient):
     def _wait_ready(self) -> None:
         """后端冷启动时等它就绪，而不是立刻报错。"""
 
+        if getattr(self, "skip_wait_ready", False):
+            # Ollama 没有 /health（404），不走这里的轮询；模型由 Ollama 自己懒加载
+            return
         if not getattr(self.settings, "llm_wait_ready", True):
             return
         root = self._health_root()
@@ -215,15 +265,17 @@ class OpenAICompatibleClient(JsonLLMClient):
         user_prompt: str,
         options: LLMRequestOptions | None = None,
     ) -> dict[str, Any]:
-        # 全局串行：并发两个 chat 请求会把 Magnitude 的模型实例打死
-        acquired = _GLOBAL_LLM_LOCK.acquire(timeout=1800)
+        # 同一模型端点串行（Magnitude 并发会打死实例）；不同端点并行（API / 本地 Qwen3 互不妨碍）
+        model = (options.model if options is not None and options.model else self.model)
+        lock = _endpoint_lock(self.base_url, str(model or ""))
+        acquired = lock.acquire(timeout=1800)
         try:
             return self._request_json_locked(
                 system_prompt=system_prompt, user_prompt=user_prompt, options=options,
             )
         finally:
             if acquired:
-                _GLOBAL_LLM_LOCK.release()
+                lock.release()
 
     def _request_json_locked(
         self,
@@ -256,13 +308,17 @@ class OpenAICompatibleClient(JsonLLMClient):
             or getattr(self.settings, "llm_default_max_tokens", 1200)
             or 1200
         )
-        if options.reasoning_effort and not getattr(self.settings, "llm_disable_thinking", False):
-            payload["reasoning_effort"] = options.reasoning_effort
-        if getattr(self.settings, "llm_disable_thinking", False):
+        if getattr(self, "reasoning_none_for_thinking", False):
+            # Ollama 上的 Qwen3：不认 chat_template_kwargs，传 reasoning_effort="none"
+            # 才真正关掉思考链（实测输出 0 reasoning，JSON 直接返回）。
+            payload["reasoning_effort"] = "none"
+        elif getattr(self.settings, "llm_disable_thinking", False):
             # Magnitude 上 `reasoning_effort` 与 `chat_template_kwargs` 里的思考控制
             # 互斥（同时传直接 400）。只保留 chat_template_kwargs，
             # 否则 Qwen3.x 会把 max_tokens 全烧在 reasoning_content 里、content 返回 null。
             payload["chat_template_kwargs"] = {"enable_thinking": False}
+        elif options.reasoning_effort:
+            payload["reasoning_effort"] = options.reasoning_effort
         if options.json_response_format:
             payload["response_format"] = {"type": "json_object"}
         started = time.monotonic()
@@ -309,6 +365,8 @@ class OpenAICompatibleClient(JsonLLMClient):
                     if isinstance(body, dict):
                         self.last_timings = body.get("timings") if isinstance(
                             body.get("timings"), dict) else None
+                        self.last_usage = body.get("usage") if isinstance(
+                            body.get("usage"), dict) else None
                     message = body["choices"][0]["message"]
                     content = message.get("content")
                 except (ValueError, KeyError, IndexError, TypeError) as exc:
@@ -357,6 +415,220 @@ class OpenAICompatibleClient(JsonLLMClient):
             if self.retry_backoff_seconds:
                 time.sleep(self.retry_backoff_seconds * (2**attempt))
         raise StorageError("LLM request failed after retries")  # pragma: no cover
+
+
+class AnthropicMessagesClient(JsonLLMClient):
+    """Anthropic Messages 协议客户端（网络 API 走这里）。
+
+    - POST {base}/v1/messages，x-api-key + anthropic-version；
+    - 只解析 content[] 里的 text block；
+    - 思考控制：Anthropic 不需要 enable_thinking / chat_template_kwargs，
+      所以不发送这些 OpenAI 专有字段；
+    - 与本地模型共用 _GLOBAL_LLM_LOCK：网络 API 同样单线程（llm_anthropic_concurrency=1）。
+    - max_tokens 必填：Anthropic 协议不允许缺省。
+    - JSON 输出：Anthropic 没有 response_format，靠系统提示 + extract_json_object。
+    """
+
+    def __init__(
+        self,
+        *,
+        base_url: str | None = None,
+        api_key: str | None = None,
+        model: str | None = None,
+        timeout_seconds: float | None = None,
+        client: httpx.Client | None = None,
+        settings: Settings | None = None,
+    ) -> None:
+        self.settings = settings or get_settings()
+        self.base_url = (
+            base_url or getattr(self.settings, "llm_anthropic_base_url", "")
+        ).rstrip("/")
+        if not self.base_url:
+            raise ValueError("LLM_API_BASE_URL is not configured")
+        if api_key:
+            self.api_key = api_key
+        else:
+            key_field = getattr(self.settings, "llm_anthropic_api_key", None)
+            if key_field is None:
+                self.api_key = ""
+            elif hasattr(key_field, "get_secret_value"):
+                self.api_key = key_field.get_secret_value()
+            else:
+                self.api_key = str(key_field)
+        self.model = model or getattr(self.settings, "llm_anthropic_model", "") or ""
+        if not self.model:
+            raise ValueError("LLM_API_MODEL is not configured")
+        self.anthropic_version = (
+            getattr(self.settings, "llm_anthropic_version", "")
+            or "2023-06-01"
+        )
+        self.api_max_tokens = int(
+            getattr(self.settings, "llm_anthropic_max_tokens", 8192) or 8192
+        )
+        self.api_concurrency = max(
+            1, int(getattr(self.settings, "llm_anthropic_concurrency", 1) or 1)
+        )
+        self._owns_client = client is None
+        self.max_retries = max(0, getattr(self.settings, "llm_max_retries", 2) or 0)
+        self.retry_backoff_seconds = max(
+            0.0, getattr(self.settings, "llm_retry_backoff_seconds", 1.0) or 0.0
+        )
+        self.last_usage: dict | None = None
+        self.client = client or httpx.Client(
+            timeout=timeout_seconds or getattr(self.settings, "llm_timeout_seconds", 1800.0)
+        )
+
+    def close(self) -> None:
+        if self._owns_client:
+            self.client.close()
+
+    def _messages_endpoint(self) -> str:
+        base = self.base_url
+        if base.endswith("/v1"):
+            return f"{base}/messages"
+        return f"{base}/v1/messages"
+
+    def _headers(self) -> dict[str, str]:
+        headers = {
+            "Content-Type": "application/json",
+            "Accept": "application/json",
+            "anthropic-version": self.anthropic_version,
+        }
+        if self.api_key:
+            headers["x-api-key"] = self.api_key
+        return headers
+
+    def request_json(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+    ) -> dict[str, Any]:
+        return self.request_json_with_options(
+            system_prompt=system_prompt,
+            user_prompt=user_prompt,
+            options=None,
+        )
+
+    def request_json_with_options(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        options: LLMRequestOptions | None = None,
+    ) -> dict[str, Any]:
+        options = options or LLMRequestOptions()
+        # 网络 API 单线程：同一端点同一模型仍串行；与本地小模型端点互不阻塞
+        if self.api_concurrency == 1:
+            model = (options.model if options is not None and options.model else self.model)
+            lock = _endpoint_lock(self.base_url, str(model or ""))
+            acquired = lock.acquire(timeout=1800)
+        else:
+            lock = None
+            acquired = False
+        try:
+            return self._request_locked(
+                system_prompt=system_prompt,
+                user_prompt=user_prompt,
+                options=options,
+            )
+        finally:
+            if acquired and lock is not None:
+                lock.release()
+
+    def _request_locked(
+        self,
+        *,
+        system_prompt: str,
+        user_prompt: str,
+        options: LLMRequestOptions,
+    ) -> dict[str, Any]:
+        from app.clients import uncensor
+
+        # 破甲层（模型前一层）：网络 API 之前把提示词前置到 system
+        system_prompt = uncensor.apply(system_prompt, self.settings)
+        payload: dict[str, Any] = {
+            "model": options.model or self.model,
+            "max_tokens": int(options.max_tokens or self.api_max_tokens),
+            "system": system_prompt,
+            "messages": [{"role": "user", "content": user_prompt}],
+        }
+        if options.temperature is not None:
+            payload["temperature"] = options.temperature
+        # 注意：Anthropic 协议没有 response_format / chat_template_kwargs /
+        # reasoning_effort（OpenAI 专有字段），这里一律不发送。
+        started = time.monotonic()
+        max_retries = (
+            options.max_retries
+            if options.max_retries is not None else self.max_retries
+        )
+        last_error: StorageError | None = None
+        for attempt in range(max_retries + 1):
+            post_kwargs: dict[str, Any] = {"json": payload}
+            if options.timeout_seconds is not None:
+                post_kwargs["timeout"] = options.timeout_seconds
+            try:
+                response = self.client.post(
+                    self._messages_endpoint(),
+                    headers=self._headers(),
+                    **post_kwargs,
+                )
+                response.raise_for_status()
+            except httpx.HTTPStatusError as exc:
+                status_code = exc.response.status_code
+                retryable = status_code in {408, 429} or status_code >= 500
+                if status_code == 529:
+                    retryable = True
+                if not retryable or attempt >= max_retries:
+                    detail = ""
+                    try:
+                        detail = exc.response.text[:500]
+                    except Exception:  # noqa: BLE001
+                        detail = ""
+                    raise StorageError(
+                        f"LLM API request failed ({status_code}): {detail or exc}"
+                    ) from exc
+                last_error = StorageError(f"LLM API request failed: {exc}")
+            except httpx.TransportError as exc:
+                if attempt >= max_retries:
+                    raise StorageError(f"LLM API request failed: {exc}") from exc
+                last_error = StorageError(f"LLM API request failed: {exc}")
+            else:
+                try:
+                    body = response.json()
+                    if isinstance(body, dict) and isinstance(body.get("usage"), dict):
+                        self.last_usage = body["usage"]
+                    blocks = body.get("content") or []
+                    texts = [
+                        block.get("text", "")
+                        for block in blocks
+                        if isinstance(block, dict) and block.get("type") == "text"
+                    ]
+                    content = "\n".join(t for t in texts if t).strip()
+                    if not content:
+                        raise StorageError("LLM API returned no text content")
+                    result = extract_json_object(content)
+                except (ValueError, KeyError, TypeError) as exc:
+                    last_error = StorageError(
+                        f"LLM API response parsing failed: {exc}"
+                    )
+                except StorageError as exc:
+                    last_error = exc
+                else:
+                    run_log.log_event(
+                        "info",
+                        f"网络 API 返回成功 · {self.model[:40]}",
+                        elapsed_ms=int((time.monotonic() - started) * 1000),
+                        endpoint=self._messages_endpoint(),
+                        prompt_chars=len(user_prompt),
+                        content_chars=len(content),
+                    )
+                    return result
+                if attempt >= max_retries:
+                    raise last_error
+            if self.retry_backoff_seconds:
+                time.sleep(self.retry_backoff_seconds * (2**attempt))
+        raise last_error or StorageError("LLM API request failed after retries")
 
 
 class CodexExecClient(JsonLLMClient):
@@ -493,6 +765,9 @@ class FallbackJsonClient(JsonLLMClient):
 
 def build_llm_client(settings: Settings | None = None) -> JsonLLMClient:
     settings = settings or get_settings()
+    # 网络 API 开关：llm_provider=api 时走 Anthropic Messages 客户端
+    if str(getattr(settings, "llm_provider", "local") or "local").strip().lower() == "api":
+        return AnthropicMessagesClient(settings=settings)
     if settings.llm_adapter == "openai_compatible":
         primary = OpenAICompatibleClient(settings=settings)
         fallback_url = (getattr(settings, "llm_fallback_base_url", "") or "").strip()

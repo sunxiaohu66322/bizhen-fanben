@@ -1,0 +1,397 @@
+{
+  "version": "1.0",
+  "generatedFor": "NOVEL-RAG-ADAPTIVE-READING-V3",
+  "spec": "docs/ADAPTIVE_READING_SPEC.md",
+  "repairSpec": "docs/TARGETED_REPAIR_SPEC.md",
+  "commandsDoc": "docs/MAINTENANCE_COMMANDS.md",
+  "apiContract": "docs/REPAIR_API_CONTRACT.md",
+  "revisionPolicy": "docs/DATA_REVISION_POLICY.md",
+  "deploymentStatus": "docs/DEPLOYMENT_STATUS.md",
+  "runtimeVerification": "docs/RUNTIME_VERIFICATION.md",
+  "executionBlockers": "docs/EXECUTION_BLOCKERS.md",
+  "remainingTasks": "docs/REMAINING_TASKS.md",
+  "acceptanceMatrix": "docs/ACCEPTANCE_MATRIX.md",
+  "readingModes": [
+    {
+      "key": "adaptive_fast",
+      "label": "快速抽样拆书",
+      "default": true,
+      "fullReadRequired": false
+    },
+    {
+      "key": "balanced",
+      "label": "均衡拆书",
+      "default": false,
+      "fullReadRequired": false
+    },
+    {
+      "key": "exhaustive",
+      "label": "完整精读",
+      "default": false,
+      "fullReadRequired": true,
+      "reusesLegacyPipeline": true
+    }
+  ],
+  "taskTypes": [
+    "PREPROCESS",
+    "STYLE_SAMPLE",
+    "PLOT_SKIM",
+    "STAGE_SUMMARY",
+    "GLOBAL_OUTLINE",
+    "CHARACTER_UPDATE",
+    "OUTLINE_RANGE",
+    "CONTENT_INDEX",
+    "TARGETED_REVIEW",
+    "PIPELINE"
+  ],
+  "capabilities": [
+    {
+      "id": "preprocess",
+      "name": "确定性源文预处理（切章/段落/行号/偏移/重复章节）",
+      "cli": "novelctl preprocess --book <id> [--source <path>] [--force] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/preprocess",
+      "taskType": "PREPROCESS",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "style_sampling",
+      "name": "前密后疏自适应文风抽样",
+      "cli": "novelctl style --book <id> [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/style",
+      "taskType": "STYLE_SAMPLE",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true,
+      "budgets": {
+        "initial": 20,
+        "normal": 40,
+        "extended": 60,
+        "max": 80,
+        "phaseWeights": [
+          0.7,
+          0.2,
+          0.1
+        ]
+      }
+    },
+    {
+      "id": "plot_skim",
+      "name": "当前快照剧情略读（事件卡）",
+      "cli": "novelctl plot --book <id> [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/plot",
+      "taskType": "PLOT_SKIM",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "stage_summary",
+      "name": "阶段汇总",
+      "cli": "novelctl stage-summary --book <id> [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/stage-summary",
+      "taskType": "STAGE_SUMMARY",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "global_outline",
+      "name": "全书粗纲（当前快照，不要求结局）",
+      "cli": "novelctl global-outline --book <id> [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/global-outline",
+      "taskType": "GLOBAL_OUTLINE",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "outline_range",
+      "name": "范围式简明细纲（默认 [1,50]，不自动续跑）",
+      "cli": "novelctl outline --book <id> --start N --end N [--config '<JSON>'] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/outline",
+      "taskType": "OUTLINE_RANGE",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "resumable": true,
+      "defaultRange": [
+        1,
+        50
+      ]
+    },
+    {
+      "id": "character_update",
+      "name": "人物资料增量更新",
+      "cli": "novelctl characters --book <id> [--start N] [--end N] [--names 'a,b'] [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/characters",
+      "taskType": "CHARACTER_UPDATE",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "content_index",
+      "name": "内容元数据索引（仅标签+位置+非露骨上下文；未扫描≠不存在）",
+      "cli": "novelctl content-index --book <id> [--start N] [--end N] [--config '<JSON>'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/content-index",
+      "taskType": "CONTENT_INDEX",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true,
+      "independentJob": true
+    },
+    {
+      "id": "pipeline",
+      "name": "串行拆书流水线（DAG 子任务、单书互斥、可暂停/续跑）",
+      "cli": "novelctl pipeline --book <id> [--steps ...] [--ranges 1-50,...] [--with-content-index] [--config '<JSON>'] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/pipeline",
+      "taskType": "PIPELINE",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "task_control",
+      "name": "任务暂停/恢复/取消",
+      "cli": "novelctl task-pause|task-resume|task-cancel --task <task_id> [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/tasks/{task_id}/pause|resume|cancel; POST /api/v1/books/{book_id}/adaptive/pause|resume|stop",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "resumable": true
+    },
+    {
+      "id": "source_locate",
+      "name": "原文目标定位（多类型定位器，确定性）",
+      "cli": "novelctl locate --book <id> [--locator '<JSON>'] [--instruction '...'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/source/locate",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "locatorTypes": [
+        "line_range",
+        "chapter_range",
+        "char_offset",
+        "text_anchor",
+        "character_name",
+        "event_description",
+        "asset_id",
+        "natural_language",
+        "composite"
+      ]
+    },
+    {
+      "id": "source_lines",
+      "name": "按源文件物理行号回读原文",
+      "cli": "novelctl source-lines --book <id> --start N [--end N] [--max-lines 200] [--json]",
+      "api": "GET /api/v1/books/{book_id}/source/lines?start_line=&end_line=&max_lines=",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "targeted_review",
+      "name": "定向复核（自然语言/定位器驱动，区分 user_preference 与事实纠错）",
+      "cli": "novelctl review --book <id> [--instruction '...'] [--locator '<JSON>'] [--asset <id>] [--claim '...'] [--feedback-type <t>] [--apply-mode preview|auto_apply] [--no-expand] [--no-propagate] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/reviews",
+      "taskType": "TARGETED_REVIEW",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "resumable": false,
+      "contextBudget": {
+        "lineContextBefore": 100,
+        "lineContextAfter": 100,
+        "maxContextLines": 1000,
+        "chapterContextBefore": 2,
+        "chapterContextAfter": 2,
+        "maxExpandedChapters": 20
+      }
+    },
+    {
+      "id": "review_inspect",
+      "name": "复核列表/详情/差异视图",
+      "cli": "novelctl review-list --book <id>; novelctl review-get --review <id>; novelctl review-diff --review <id>",
+      "api": "GET /api/v1/books/{book_id}/reviews; GET /api/v1/reviews/{review_id}; GET /api/v1/reviews/{review_id}/diff",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "review_apply",
+      "name": "应用修正补丁（乐观锁、版本链、依赖传播）",
+      "cli": "novelctl review-apply --review <id> [--patch <patch_id>] [--actor cli] [--dry-run] [--json]",
+      "api": "POST /api/v1/reviews/{review_id}/apply",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "conflictExitCode": 4
+    },
+    {
+      "id": "review_rollback",
+      "name": "回滚已应用修正（先传播后主补丁）",
+      "cli": "novelctl review-rollback --review <id> [--patch <patch_id>] [--actor cli] [--dry-run] [--json]",
+      "api": "POST /api/v1/reviews/{review_id}/rollback",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "conflictExitCode": 4
+    },
+    {
+      "id": "consistency_check",
+      "name": "逻辑一致性检查（确定性 + 可选模型）",
+      "cli": "novelctl consistency --book <id> [--no-llm] [--apply] [--config '<JSON>'] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/consistency/check",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "conflictKinds": [
+        "character_identity",
+        "character_alias",
+        "character_relationship",
+        "character_state",
+        "event_chronology",
+        "event_causality",
+        "location",
+        "stage_outline",
+        "chapter_outline",
+        "global_outline",
+        "evidence_reference",
+        "style_feature_scope",
+        "method_dependency"
+      ]
+    },
+    {
+      "id": "repair_history",
+      "name": "修正历史审计查询",
+      "cli": "novelctl repair-history --book <id> [--review <id>] [--limit 100] [--json]",
+      "api": "GET /api/v1/books/{book_id}/repair-history",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "export",
+      "name": "导出 initial / incremental / correction 包（复用 YTX/YXH 契约，不伪造 full-book）",
+      "cli": "novelctl export --book <id> --mode initial|incremental|correction [--since <ISO>] [--validate] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/export/{mode}; POST /api/v1/books/{book_id}/export/corrections",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "modes": [
+        "initial",
+        "incremental",
+        "correction"
+      ]
+    },
+    {
+      "id": "export_list_download",
+      "name": "导出记录与下载",
+      "cli": "novelctl export-list --book <id> [--limit 20] [--json]",
+      "api": "GET /api/v1/books/{book_id}/adaptive/exports; GET /api/v1/books/{book_id}/adaptive/exports/{export_id}/download",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "legacy_exports",
+      "name": "旧 longform 导出目录浏览（只读，不等于成果复用）",
+      "cli": "novelctl legacy-report --book <id> [--json]",
+      "api": "GET /api/v1/books/{book_id}/adaptive/legacy-exports",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "legacy_import",
+      "name": "旧 longform 已验证通用资产复用（manifest/结构/证据回查 + full-book 真实全文覆盖记录；稳定资产 ID、幂等去重、不覆盖自适应资产、按快照隔离；不调用模型）",
+      "cli": "novelctl legacy-import --book <id> [--run <run_id>] [--asset-types style_analysis,style_assets,method_assets,outline,characters,chapter_outlines] [--dry-run] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/legacy-import",
+      "supportsDryRun": true,
+      "supportsJson": true,
+      "metrics": [
+        "old_analysis_batches",
+        "reusable_batches",
+        "imported_assets",
+        "updated_assets",
+        "unchanged_assets",
+        "deduplicated_assets",
+        "reused_evidence",
+        "unverified_evidence",
+        "location_mismatches",
+        "skipped_model_calls",
+        "estimated_model_calls_avoided",
+        "estimated_model_calls_avoided_detail",
+        "estimated_model_calls_avoided_measured",
+        "invalid_or_unusable_results"
+      ],
+      "migration": "migrations/015_adaptive_legacy_import.sql"
+    },
+    {
+      "id": "legacy_import_report",
+      "name": "旧成果复用报告与可用旧 run 查询",
+      "cli": "novelctl legacy-report --book <id> [--limit 10] [--json]",
+      "api": "GET /api/v1/books/{book_id}/adaptive/legacy-import?limit=10",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "legacy_style_reuse",
+      "name": "STYLE_SAMPLE 复用已校验 legacy 文风画像（实际跳过模型调用并记录 actualSkippedModelCalls；可由 style_sampling.reuse_legacy_if_verified=false 关闭）",
+      "cli": "novelctl style --book <id> [--config '{\"style_sampling\":{\"reuse_legacy_if_verified\":false}}'] [--json]",
+      "api": "POST /api/v1/books/{book_id}/adaptive/style",
+      "taskType": "STYLE_SAMPLE",
+      "supportsDryRun": false,
+      "supportsJson": true,
+      "configKey": "style_sampling.reuse_legacy_if_verified"
+    },
+    {
+      "id": "prompts",
+      "name": "18 个任务专用提示词库（查看/覆盖/重置/日志）",
+      "cli": "novelctl prompts list|get|update|reset|logs --task-id <ID> [--json]",
+      "api": "GET /api/v1/adaptive/prompts; GET|PUT /api/v1/adaptive/prompts/{task_id}; POST /api/v1/adaptive/prompts/{task_id}/reset; GET /api/v1/adaptive/prompts/{task_id}/logs",
+      "promptTaskIds": [
+        "STYLE_SAMPLE_ANALYSIS",
+        "STYLE_FEATURE_MERGE",
+        "STYLE_CONVERGENCE_CHECK",
+        "PLOT_SKIM_EXTRACTION",
+        "PLOT_GAP_REVIEW",
+        "STAGE_SUMMARY",
+        "GLOBAL_OUTLINE",
+        "CHARACTER_INCREMENTAL_UPDATE",
+        "CHAPTER_OUTLINE_BRIEF",
+        "CONTENT_METADATA_CLASSIFICATION",
+        "ASSET_VALIDATION",
+        "USER_FEEDBACK_INTERPRETATION",
+        "SOURCE_TARGET_LOCATE",
+        "TARGETED_SOURCE_REVIEW",
+        "CONCLUSION_CORRECTION",
+        "DEPENDENCY_IMPACT_ANALYSIS",
+        "LOGICAL_CONSISTENCY_CHECK",
+        "INCREMENTAL_ASSET_REPAIR"
+      ],
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "config",
+      "name": "阅读模式与任务配置（全局/书籍级）",
+      "cli": "novelctl config get|set [--book <id> | --global-scope] [--patch '<JSON>'] [--json]",
+      "api": "GET|PUT /api/v1/adaptive/config; GET|PUT /api/v1/books/{book_id}/adaptive/config; GET /api/v1/adaptive/modes",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "observability",
+      "name": "进度/覆盖/事件/资产/LLM 调用指标查询",
+      "cli": "novelctl status --book <id>; novelctl tasks --book <id>; novelctl books [--json]",
+      "api": "GET /api/v1/books/{book_id}/adaptive/status|coverage|events|assets|outline-ranges|content-index|tasks; GET /api/v1/adaptive/llm-calls",
+      "supportsDryRun": false,
+      "supportsJson": true
+    },
+    {
+      "id": "dashboard",
+      "name": "自适应拆书页面（独立按钮入口与进度语义分开）",
+      "cli": null,
+      "api": "GET /adaptive (page)",
+      "supportsDryRun": false,
+      "supportsJson": false
+    }
+  ],
+  "exitCodes": {
+    "0": "OK",
+    "1": "ERROR",
+    "2": "USAGE",
+    "3": "NOT_FOUND",
+    "4": "CONFLICT"
+  }
+}

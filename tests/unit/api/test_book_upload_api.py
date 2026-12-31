@@ -9,6 +9,7 @@ from app.api.dependencies import get_app_settings, get_indexer_factory, get_repo
 from app.config import Settings
 from app.main import app
 from tests.fixtures.build_synthetic_epub import write_synthetic_epub
+from tests.fixtures.build_synthetic_pdf import write_synthetic_pdf
 from tests.unit.api.test_books_api import FakeIndexer, FakeRepository
 
 
@@ -200,3 +201,44 @@ def test_uploaded_book_stays_pending_until_index_is_explicitly_started(upload_cl
     assert started.json()["index_started"] is True
     assert created[0].ran is True
     assert repository.get_book(book_id)["status"] == "ready"
+
+
+@pytest.mark.parametrize(
+    ("filename", "text", "encoding"),
+    [
+        ("国标.txt", "第一章 初见\n\n这是一本中文小说，支持自动修复编码。\n", "gbk"),
+        ("宽字符.txt", "第一章 初见\n\n这是一本中文小说，支持自动修复编码。\n", "utf-16"),
+        ("繁体.md", "# 第一章 初見\n\n這是一本中文小說，支援自動修復編碼。\n", "big5"),
+    ],
+)
+def test_upload_auto_repairs_non_utf8_text(upload_client, filename, text, encoding):
+    client, repository, _ = upload_client
+    response = client.post(
+        "/api/v1/books/upload",
+        data={"title": "编码测试"},
+        files={"file": (filename, text.encode(encoding), "text/plain")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["source_format"] == "txt"
+    book = repository.get_book(response.json()["book_id"])
+    stored = Path(book["source_path"]).read_bytes()
+    assert stored.decode("utf-8") == text.replace("\r\n", "\n")
+
+
+def test_upload_pdf_extracts_text_to_utf8(upload_client, tmp_path):
+    client, repository, _ = upload_client
+    source = write_synthetic_pdf(tmp_path / "novel.pdf", "Chapter 1\nHello PDF novel")
+    response = client.post(
+        "/api/v1/books/upload",
+        data={"title": "PDF 书"},
+        files={"file": ("novel.pdf", source.read_bytes(), "application/pdf")},
+    )
+
+    assert response.status_code == 201
+    assert response.json()["source_format"] == "txt"
+    book = repository.get_book(response.json()["book_id"])
+    stored = Path(book["source_path"])
+    assert stored.suffix == ".txt"
+    assert "Hello PDF novel" in stored.read_text(encoding="utf-8")
+    assert list((tmp_path / "uploads").glob("*.part")) == []

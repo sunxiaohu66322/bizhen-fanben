@@ -14,16 +14,8 @@ services:
       retries: 20
     restart: unless-stopped
 
-  qdrant:
-    image: qdrant/qdrant:v1.19.1
-    volumes:
-      - qdrant_data:/qdrant/storage
-    ports:
-      - "127.0.0.1:6333:6333"
-    restart: unless-stopped
-
   migrate:
-    build: .
+    image: novel-rag-app:latest
     env_file: .env
     environment: &app_environment
       POSTGRES_HOST: postgres
@@ -31,7 +23,6 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-novel_rag}
       POSTGRES_USER: ${POSTGRES_USER:-rag}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
-      QDRANT_URL: http://qdrant:6333
       OLLAMA_URL: http://host.docker.internal:11434
       BOOK_SOURCE_DIR: /app/data/books
       ALLOWED_SOURCE_ROOTS: /app/data/books
@@ -40,15 +31,16 @@ services:
     volumes:
       - ./data/books:/app/data/books
       - ./data/converted:/app/data/converted
+      - ./migrations:/app/migrations:ro
       - ./.env:/app/.env:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
     extra_hosts:
       - "host.docker.internal:172.30.192.1"
     dns:
       - 223.5.5.5
       - 192.168.0.1
-    depends_on:
-      postgres:
-        condition: service_healthy
     command: >-
       sh -c "python -m app.db.migrate migrations/001_init.sql &&
              python -m app.db.migrate migrations/002_tag_vocab_aliases.sql &&
@@ -57,10 +49,20 @@ services:
              python -m app.db.migrate migrations/005_scene_split_cache.sql &&
              python -m app.db.migrate migrations/006_scene_quality_screen.sql &&
              python -m app.db.migrate migrations/007_index_job_queue.sql &&
-             python -m app.db.migrate migrations/013_longform_analysis.sql"
+             python -m app.db.migrate migrations/012_run_logs.sql &&
+             python -m app.db.migrate migrations/013_longform_analysis.sql &&
+             python -m app.db.migrate migrations/014_adaptive_reading.sql &&
+             python -m app.db.migrate migrations/015_adaptive_legacy_import.sql &&
+             python -m app.db.migrate migrations/016_book_tags.sql"
+
+  qdrant:
+    image: qdrant/qdrant:v1.19.1
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
 
   app:
-    build: .
+    image: novel-rag-app:latest
     env_file: .env
     environment: *app_environment
     volumes:
@@ -70,13 +72,15 @@ services:
       - ./sql/fixtures:/app/sql/fixtures:ro
       - ./app:/app/app
       - ./dashboard:/app/dashboard
+      - ./migrations:/app/migrations:ro
+      - ./runtime:/app/runtime
     extra_hosts:
       - "host.docker.internal:172.30.192.1"
     dns:
       - 223.5.5.5
       - 192.168.0.1
     ports:
-      - "127.0.0.1:8000:8000"
+      - "127.0.0.1:8010:8000"
     depends_on:
       migrate:
         condition: service_completed_successfully

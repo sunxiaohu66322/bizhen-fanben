@@ -595,7 +595,8 @@ def normalize_style(raw: dict[str, Any]) -> dict[str, Any]:
     return {
         "features": out,
         "conclusions": [_as_str(x, 160) for x in _as_list(raw.get("conclusions"), 12)],
-        "evidence": [_clip_value(x, ("excerpt", "location", "note"), {"excerpt": 80, "location": 60, "note": 80})
+        "evidence": [_clip_value(x, ("feature", "excerpt", "location", "confidence", "why", "note"),
+                                 {"feature": 40, "excerpt": 80, "location": 60, "confidence": 12, "why": 80, "note": 80})
                      for x in _as_list(raw.get("evidence"), 12) if isinstance(x, dict)],
         "samples": [_clip_value(x, ("excerpt", "location", "note"), {"excerpt": 80, "location": 60, "note": 80})
                     for x in _as_list(raw.get("samples"), 10) if isinstance(x, dict)],

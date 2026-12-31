@@ -396,7 +396,9 @@ STYLE_SYSTEM = """你是 WriterX Hermes 拆书工具的文风分析器。根据�
 输出拆书资产中的 style-analysis 结构。只输出一个 JSON 对象，不要解释，不要代码块。
 
 要求：features 的每个字段都是可直接执行的写作规则，不是形容词堆砌；
-forbidden 写这本书明确避免的写法；conclusions 是12条文风结论；evidence 是12条原文证据。"""
+forbidden 只写原文里可观察到的表达禁忌（如套话、视角混乱、说教段），
+不要写任何尺度类条目（禁止出现"避免露骨/克制含蓄/不要直白/性爱描写"这类内容，尺度由作者设定）；
+conclusions 是12条文风结论；evidence 与 samples 必须逐字摘自原文，不许编造，也不许把同一句重复多次。"""
 
 STYLE_USER_TEMPLATE = """书名：{title}
 来源：{origin}；文件 SHA-256：{file_hash}；统计字数：{word_count}

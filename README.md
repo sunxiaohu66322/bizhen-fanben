@@ -27,7 +27,7 @@
 
 | 环节 | 已实现内容 |
 | --- | --- |
-| 导入 | Dashboard 可点击或拖拽上传 EPUB、UTF-8 TXT、UTF-8 MD；首次登记后选择“小说”启动索引。重复上传先确认取消或生成下一版本，旧版 Scene 保留。个人摘抄入口尚未实现。 |
+| 导入 | Dashboard 可点击或拖拽上传 EPUB、TXT、MD/Markdown、PDF；文本自动识别 UTF-8/UTF-16/GBK/GB18030/Big5 等编码并转成 UTF-8，PDF 先提取文本层，无文本层的扫描件自动调用内置 PP-OCRv6 CPU OCR 回退；首次登记后选择“小说”启动索引。重复上传先确认取消或生成下一版本，旧版 Scene 保留。个人摘抄入口尚未实现。 |
 | 拆解 | EPUB 按阅读顺序提取正文并保留章节边界；LLM 粗读有界段落窗口后切分 Scene，保留全部原文。 |
 | 判断与标注 | 场景切分完成后，先用全书重复证据与 LLM 筛除垃圾、近重复片段，再评估写作参考价值；仅对入选 Scene 做深度结构化标注。 |
 | 索引 | PostgreSQL 保存全部场景与标注；Qdrant 为入选场景保存三路稠密向量及一路稀疏向量。 |
@@ -70,6 +70,67 @@ uv run novel-rag-mcp
 以及可安装的 skill：[`skills/novel-rag-writing/SKILL.md`](skills/novel-rag-writing/SKILL.md)。
 MCP 默认不重排（`use_rerank=false`）；`prompt` 的字符预算默认 6000，可通过 `budget_chars` 调整。
 同一链路也可以直接在 Dashboard 的“写作参考”标签页可视化试用。
+
+### 自适应拆书控制工具（MCP + CLI）
+
+除写作参考工具外，MCP 服务还提供自适应拆书（`/api/v1/.../adaptive`）控制与读取工具，
+它们通过本机 HTTP API 桥接，不会在 MCP 进程里重复初始化模型：
+
+| 工具 | 作用 |
+| --- | --- |
+| `get_analysis_status` | 查看某本书的拆书进度、缺失步骤与运行中任务 |
+| `get_analysis_results` | 读取聚合成果（`adaptive` / `wenxi` / `xingxi` / `overall_style` 等） |
+| `get_analysis_assets` / `get_analysis_asset` | 列出或读取单条资产（粗纲、人物、细纲、事件卡等） |
+| `start_analysis` | 启动一键全分析 / 智能补齐 / 指定步骤流水线 |
+| `control_analysis` | 暂停 / 恢复 / 停止整本书的任务 |
+| `get_analysis_tasks` / `get_analysis_task` | 查看任务列表与单个任务进度 |
+| `control_task` | 暂停 / 恢复 / 取消单个任务 |
+| `start_outline` / `get_outline_ranges` | 启动指定范围细纲并查看已覆盖范围 |
+| `export_analysis` / `list_analysis_exports` | 生成或列出导出包 |
+| `get_llm_usage` | **模型用量统计**：按任务类型 / 模型 / 天 / 书汇总 token、耗时、缓存命中、失败数 |
+| `get_progress_logs` | **自适应进度日志**：拆到第几章 / 第几批 / 每次模型调用与耗时（`run_logs.stage=adaptive`） |
+| `get_recent_logs` | 全局最近日志，可按 level / book_id / stage / 关键字过滤 |
+
+MCP 进程默认请求 `http://127.0.0.1:8000/api/v1`；在外网或宿主机运行时，用环境变量
+`NOVELRAG_API_BASE=http://127.0.0.1:8010/api/v1`（或对应地址）覆盖。
+
+也可以脱离 MCP 直接用纯标准库 CLI 控制同一套接口：
+
+```bash
+python app/cli/http_cli.py books
+python app/cli/http_cli.py --json status 2
+python app/cli/http_cli.py --json start 2 --mode full
+python app/cli/http_cli.py --json results 2 --section adaptive
+python app/cli/http_cli.py --json assets 2 --limit 20 --with-content
+python app/cli/http_cli.py --json export 2 --mode initial
+python app/cli/http_cli.py wait 2 --interval 5
+```
+
+CLI 默认连接 `http://127.0.0.1:8010/api/v1`，所有命令支持 `--json`（或设置
+`NOVELRAG_CLI_JSON=1`），并用 `--api-base` / `NOVELRAG_API_BASE` 切换地址。
+
+新增（进度日志 / 模型用量 / 数据包）：
+
+```bash
+# 一次性看清当前进度：阶段 + 活跃任务 + 最近进度日志
+python app/cli/http_cli.py progress 2 --logs 20
+
+# 模型用量统计：按任务类型 / 模型 / 天 / 书汇总
+python app/cli/http_cli.py usage --group-by task_type
+python app/cli/http_cli.py usage --group-by day --book 2 --since-hours 24
+
+# 自适应进度日志 / 全局日志 / 最近模型调用
+python app/cli/http_cli.py logs --stage adaptive --book 2 --task-id <task_id> --limit 50
+python app/cli/http_cli.py logs --stage all --level error --contains 超时
+
+# 把一本书的分析结果打成一个 JSON 数据包（写书项目直接读）
+python app/cli/http_cli.py asset-export 2 -o book-2-assets.json --with-content
+```
+
+Windows 上可直接用 `novelctl`（包装 `http_cli.py`）或 `novel-rag-mcp`（MCP stdio 入口）。
+进度日志写入 `run_logs`，`stage='adaptive'`，`detail` 里带 `task_id` / `task_type` /
+`chapters_done` / `chapters_total` / `batches_done` 等字段；模型调用同时写 `ar_llm_calls`
+（真实 usage 优先，取不到时回退估算）。
 
 ### 第三方 AI 接入
 
@@ -183,7 +244,7 @@ MCP 默认不重排（`use_rerank=false`）；`prompt` 的字符预算默认 600
 
 ```mermaid
 flowchart TB
-    Upload["Dashboard 上传 EPUB / TXT / MD"] --> Register["书籍登记与后台索引任务"]
+    Upload["Dashboard 上传 EPUB / TXT / MD / PDF"] --> Register["书籍登记与后台索引任务"]
     Register --> Chapter["文本解析与章节整理"]
     Chapter --> Split["LLM 粗读与 Scene 切分"]
     Split --> Screen["场景质量全筛：垃圾与近重复片段"]
@@ -338,7 +399,8 @@ uv run pytest tests/integration -q -m integration
 
 ```text
 app/                    FastAPI、LLM/Ollama 客户端、索引与检索服务
-app/mcp_server.py       stdio MCP 服务（写作参考主入口）
+app/mcp_server.py       stdio MCP 服务（写作参考 + 自适应拆书控制主入口）
+app/cli/http_cli.py     纯标准库 HTTP 控制 CLI（外部 AI / 脚本调用）
 app/prompts/            切分、质量全筛、判断、深度标注、需求解析、重排与组装提示词
 skills/                 可安装的 Agent skill（含 Novel-RAG 组装 skill）
 dashboard/              导入、索引进度和检索实验界面

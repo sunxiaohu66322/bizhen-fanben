@@ -51,9 +51,15 @@ def log_event(
     *,
     detail: dict[str, Any] | None = None,
     elapsed_ms: int = 0,
+    stage: str | None = None,
+    book_id: int | None = None,
+    job_id: int | None = None,
     **extra: Any,
 ) -> None:
-    """写一行日志。任何异常都不允许影响主流程。"""
+    """写一行日志。任何异常都不允许影响主流程。
+
+    stage / book_id / job_id 显式传入时优先（线程内上下文变量在旧调用点里读不到）。
+    """
 
     ctx = _ctx.get()
     payload = {**(detail or {}), **extra}
@@ -66,9 +72,9 @@ def log_event(
                         "values (:book_id, :job_id, :stage, :level, :message, cast(:detail as jsonb), :elapsed_ms)"
                     ),
                     {
-                        "book_id": ctx.get("book_id"),
-                        "job_id": ctx.get("job_id"),
-                        "stage": str(ctx.get("stage") or ""),
+                        "book_id": book_id if book_id is not None else ctx.get("book_id"),
+                        "job_id": job_id if job_id is not None else ctx.get("job_id"),
+                        "stage": str(stage if stage is not None else (ctx.get("stage") or "")),
                         "level": level if level in {"debug", "info", "warn", "error"} else "info",
                         "message": message[:2000],
                         "detail": json.dumps(payload, ensure_ascii=False, default=str)[:20000],
@@ -97,6 +103,7 @@ def log_exception(message: str, exc: BaseException, **extra: Any) -> None:
 
 
 def list_logs(engine: Engine, *, book_id: int | None = None, level: str | None = None,
+              stage: str | None = None, contains: str | None = None,
               limit: int = 200) -> list[dict[str, Any]]:
     where = ["1 = 1"]
     params: dict[str, Any] = {"limit": max(1, min(limit, 1000))}
@@ -106,10 +113,41 @@ def list_logs(engine: Engine, *, book_id: int | None = None, level: str | None =
     if level:
         where.append("level = :level")
         params["level"] = level
+    if stage:
+        where.append("stage = :stage")
+        params["stage"] = stage
+    if contains:
+        where.append("(message ilike :contains or detail::text ilike :contains)")
+        params["contains"] = f"%{contains}%"
     sql = (
         "select id, book_id, job_id, stage, level, message, detail, elapsed_ms, created_at "
         f"from run_logs where {' and '.join(where)} order by id desc limit :limit"
     )
     with engine.connect() as connection:
         rows = connection.execute(text(sql), params).all()
-    return [dict(row._mapping) for row in rows]
+    out = [dict(row._mapping) for row in rows]
+    for row in out:
+        if isinstance(row.get("detail"), str):
+            try:
+                row["detail"] = json.loads(row["detail"])
+            except Exception:  # noqa: BLE001
+                pass
+    return out
+
+
+def progress(stage: str, message: str, *, book_id: int | None = None,
+             task_id: str = "", **detail: Any) -> None:
+    """自适应拆书进度日志：写 run_logs.stage='adaptive'，detail 带 task_id 与进度字段。
+
+    给「现在拆到第几章 / 第几批 / 哪个模型 / 多少钱」一个统一的落库点，
+    不依赖上下文变量，线程里也带得上 book_id/task_id。
+    """
+
+    payload: dict[str, Any] = {"task_id": task_id, **detail}
+    log_event(
+        "info",
+        message[:500],
+        stage=stage or "adaptive",
+        book_id=book_id,
+        detail=payload,
+    )

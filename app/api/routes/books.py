@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-import hashlib
 import os
 import tempfile
 import zipfile
@@ -21,9 +20,8 @@ from app.config import Settings
 from app.db.postgres import PostgresRepository
 from app.utils.epub import sha256_file
 from app.utils.errors import SourceValidationError, StorageError
-from sqlalchemy import text
-
-from app.utils.text_encoding import TextEncodingError, transcode_text_file
+from app.utils.pdf_text import PdfTextError, extract_pdf_text
+from app.utils.text_encoding import TextEncodingError, decode_text_bytes, transcode_text_file
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/books", tags=["books"])
@@ -63,7 +61,7 @@ class StartIndexResponse(BaseModel):
     job_id: int | None = None
 
 
-_UPLOAD_SUFFIXES = {".epub", ".txt", ".md"}
+_UPLOAD_SUFFIXES = {".epub", ".txt", ".md", ".markdown", ".pdf"}
 _UPLOAD_CHUNK_BYTES = 1024 * 1024
 
 
@@ -79,11 +77,24 @@ def _validate_source_path(source_path: str, settings: Settings) -> Path:
 
 
 def _detect_source_format(path: Path) -> str:
+    suffix = path.suffix.lower()
     if zipfile.is_zipfile(path):
-        if path.suffix.lower() != ".epub":
+        if suffix != ".epub":
             raise SourceValidationError("ZIP source must use the .epub suffix")
         return "epub"
-
+    data = path.read_bytes()
+    if suffix == ".pdf" or data.startswith(b"%PDF-"):
+        try:
+            extract_pdf_text(data)
+        except PdfTextError as exc:
+            raise SourceValidationError(str(exc)) from exc
+        return "txt"
+    if suffix == ".epub":
+        raise SourceValidationError("上传文件不是有效的 EPUB")
+    try:
+        decode_text_bytes(data)
+    except TextEncodingError as exc:
+        raise SourceValidationError(str(exc)) from exc
     return "txt"
 
 
@@ -99,24 +110,6 @@ def _validate_uploaded_epub(path: Path) -> None:
         raise SourceValidationError("上传文件不是有效的 EPUB") from exc
 
 
-def _set_auto_pipeline(repository: PostgresRepository, book_id: int, value: str) -> None:
-    """把上传时勾选的"自动跑完整条流水线"落到 books.auto_pipeline。"""
-
-    enabled = str(value).strip().lower() not in {"0", "false", "off", "no", ""}
-    try:
-        with repository.engine.begin() as connection:
-            connection.execute(
-                text(
-                    "update books set auto_pipeline = :enabled, "
-                    "pipeline_note = case when :enabled then '等待自动流水线接管' else pipeline_note end "
-                    "where id = :book_id"
-                ),
-                {"enabled": enabled, "book_id": book_id},
-            )
-    except Exception:  # noqa: BLE001 - 标记失败不该让上传失败
-        logger.warning("set_auto_pipeline_failed", extra={"book_id": book_id})
-
-
 @router.post(
     "/upload", response_model=AddBookResponse, response_model_exclude_none=True,
     status_code=status.HTTP_201_CREATED,
@@ -127,14 +120,13 @@ async def upload_book(
     author: str = Form("", max_length=300),
     duplicate_action: str = Form("reject"),
     duplicate_book_id: int | None = Form(None),
-    auto_pipeline: str = Form("true"),
     settings: Settings = Depends(get_app_settings),
     repository: PostgresRepository = Depends(get_repository),
 ) -> AddBookResponse:
     """Store a browser upload and register it without starting the indexer."""
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in _UPLOAD_SUFFIXES:
-        raise HTTPException(422, "仅支持 .epub、.txt 和 .md 文件")
+        raise HTTPException(422, "仅支持 .epub、.txt、.md 和 .pdf 文件")
     upload_dir = (settings.book_source_dir / "uploads").resolve()
     if not any(upload_dir.is_relative_to(root) for root in settings.allowed_roots):
         raise HTTPException(503, "上传目录不在 ALLOWED_SOURCE_ROOTS 中")
@@ -150,25 +142,36 @@ async def upload_book(
     try:
         with tempfile.NamedTemporaryFile(dir=upload_dir, suffix=".part", delete=False) as stream:
             temp_path = Path(stream.name)
-            digest = hashlib.sha256()
             size = 0
             while chunk := await file.read(_UPLOAD_CHUNK_BYTES):
                 size += len(chunk)
                 if size > settings.book_upload_max_bytes:
                     raise SourceValidationError("上传文件超过大小限制")
-                digest.update(chunk)
                 stream.write(chunk)
             if size == 0:
                 raise SourceValidationError("上传文件为空")
+        source_encoding: str | None = None
+        stored_suffix = suffix
         if suffix == ".epub":
             _validate_uploaded_epub(temp_path)
-            source_sha256 = digest.hexdigest()
+            source_format = "epub"
+        elif suffix == ".pdf":
+            try:
+                text = extract_pdf_text(temp_path.read_bytes())
+            except PdfTextError as exc:
+                raise SourceValidationError(str(exc)) from exc
+            temp_path.write_text(text, encoding="utf-8", newline="\n")
+            source_format = "txt"
+            stored_suffix = ".txt"
+            source_encoding = "pdf"
         else:
             try:
                 source_encoding = transcode_text_file(temp_path)
             except TextEncodingError as exc:
                 raise SourceValidationError(str(exc)) from exc
-            source_sha256 = sha256_file(temp_path)
+            source_format = "txt"
+        source_sha256 = sha256_file(temp_path)
+        if source_encoding:
             logger.info(
                 "upload_text_transcoded",
                 extra={
@@ -178,7 +181,6 @@ async def upload_book(
                     "utf8_bytes": temp_path.stat().st_size,
                 },
             )
-        source_format = "epub" if suffix == ".epub" else "txt"
         existing = repository.find_book_for_upload(
             title=title.strip(), author=author.strip(),
             source_sha256=source_sha256,
@@ -199,7 +201,7 @@ async def upload_book(
             if duplicate_book_id != book_id:
                 raise HTTPException(409, "重复书籍已变化，请重新上传确认")
             if source_sha256 != existing["source_sha256"]:
-                destination = upload_dir / f"{source_sha256}{suffix}"
+                destination = upload_dir / f"{source_sha256}{stored_suffix}"
                 if not destination.exists():
                     os.replace(temp_path, destination)
                     temp_path = None
@@ -212,7 +214,6 @@ async def upload_book(
                 except StorageError as exc:
                     raise HTTPException(409, str(exc)) from exc
                 registered = True
-            _set_auto_pipeline(repository, book_id, auto_pipeline)
             return AddBookResponse(
                 book_id=book_id, status=str(existing["status"]),
                 source_format=source_format, created=False,
@@ -220,7 +221,7 @@ async def upload_book(
             )
         if duplicate_action == "new_version":
             raise HTTPException(409, "重复书籍已变化，请重新上传确认")
-        destination = upload_dir / f"{source_sha256}{suffix}"
+        destination = upload_dir / f"{source_sha256}{stored_suffix}"
         if not destination.exists():
             os.replace(temp_path, destination)
             temp_path = None
@@ -238,7 +239,6 @@ async def upload_book(
                 "current_version": int(existing["current_version"] or 0),
                 "next_version": int(existing["current_version"] or 0) + 1,
             })
-        _set_auto_pipeline(repository, book_id, auto_pipeline)
         return AddBookResponse(
             book_id=book_id, status="pending",
             source_format=source_format, created=True,
@@ -297,7 +297,6 @@ def add_new_book(
         source_format=source_format,
         source_sha256=source_sha256,
     )
-    _set_auto_pipeline(repository, book_id, auto_pipeline)
     return AddBookResponse(
         book_id=book_id,
         status="pending",
@@ -408,20 +407,3 @@ def list_jobs(
     repository: PostgresRepository = Depends(get_repository),
 ) -> list[dict[str, Any]]:
     return [dict(row) for row in repository.list_jobs(book_id)]
-
-
-@router.get("/{book_id}/logs")
-def list_run_logs(
-    book_id: int,
-    limit: int = 200,
-    level: str | None = None,
-    repository: PostgresRepository = Depends(get_repository),
-) -> dict[str, Any]:
-    """这本书的阶段 / 模型调用日志，最近的在前。"""
-
-    from app.services import run_log
-
-    rows = run_log.list_logs(repository.engine, book_id=book_id, level=level, limit=limit)
-    return {"book_id": book_id, "count": len(rows), "logs": rows}
-
-
