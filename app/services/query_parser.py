@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from time import perf_counter
@@ -30,6 +31,7 @@ class ParsedQuery(BaseModel):
     key_images: list[str] = Field(default_factory=list)
     fallback: bool = False
     cache_hit: bool = False
+    parse_mode: str = "llm"
 
 
 _TAG_FIELDS = {
@@ -39,6 +41,9 @@ _TAG_FIELDS = {
     "emotion_tags": "emotion",
     "key_images": "image",
 }
+
+_SENTENCE_MARKERS = re.compile(r"[。！？!?；;：:，,\n]")
+_SENTENCE_LEADS = "写请帮给"
 
 
 class QueryParser:
@@ -122,6 +127,49 @@ class QueryParser:
         except Exception:  # noqa: BLE001 - fallback caching is best effort
             logger.warning("query_fallback_cache_failed", exc_info=True)
 
+    def _looks_simple(self, raw_intent: str) -> bool:
+        """短关键词查询（无句读、不是一段写作要求）不需要远程 LLM 解析。"""
+
+        mode = str(getattr(self.settings, "query_parse_mode", "auto") or "auto").lower()
+        if mode == "llm":
+            return False
+        if mode == "lexical":
+            return True
+        text = raw_intent.strip()
+        if not text or len(text) > int(getattr(self.settings, "query_lexical_max_chars", 32) or 32):
+            return False
+        if _SENTENCE_MARKERS.search(text):
+            return False
+        if text[0] in _SENTENCE_LEADS:
+            return False
+        return True
+
+    def _lexical_parse(self, raw_intent: str) -> ParsedQuery:
+        """用受控词表做子串匹配：只抽能对上的标签，不调模型、不编造。"""
+
+        normalized: dict[str, Any] = {
+            "raw_intent": raw_intent,
+            "summary_query": raw_intent,
+            "parse_mode": "lexical",
+        }
+        lowered = raw_intent.lower()
+        for field, namespace in _TAG_FIELDS.items():
+            matched: list[str] = []
+            for row in self.vocabulary.rows:
+                if str(row.get("namespace") or "") != namespace:
+                    continue
+                if row.get("status", "active") != "active":
+                    continue
+                display = str(row.get("display_name") or "").strip()
+                canonical = str(row.get("canonical_key") or "").strip()
+                hit = (len(display) >= 2 and display in raw_intent) or (
+                    len(canonical) >= 2 and canonical.lower() in lowered
+                )
+                if hit and canonical and canonical not in matched:
+                    matched.append(canonical)
+            normalized[field] = matched
+        return ParsedQuery.model_validate(normalized)
+
     def parse(self, query: str) -> ParsedQuery:
         if self.settings.query_prompt_version != "v1":
             raise ValueError("unsupported query prompt version")
@@ -150,6 +198,20 @@ class QueryParser:
                     "fallback": True,
                     "cache_hit": True,
                 })
+
+        if self._looks_simple(raw_intent):
+            lexical = self._lexical_parse(raw_intent)
+            logger.info(
+                "query_parse_lexical",
+                extra={
+                    "summary_query": lexical.summary_query,
+                    "tag_counts": {
+                        field: len(getattr(lexical, field))
+                        for field in ("scene_type", "technique", "style_tags", "emotion_tags", "key_images")
+                    },
+                },
+            )
+            return lexical
 
         vocabulary_text = "\n".join(
             f"{field}: {', '.join(self.vocabulary.prompts_for(namespace))}"

@@ -483,24 +483,36 @@ class OutlineService:
             profile = dict(chapter)
             profile.pop("batchId", None)
             degraded = False
-            try:
-                raw = self._call(
-                    run,
-                    system=self.prompts.BEATS_SYSTEM,
-                    user=self.prompts.BEATS_USER_TEMPLATE.format(
-                        chapter=number,
-                        title=chapter.get("title") or "",
-                        chapter_profile=json.dumps(profile, ensure_ascii=False)[:5000],
-                        stage_context=(stage_context(chapters, number) + "\n" + outline_brief)[:1600],
-                    ),
-                    cap=2600,
-                )
-                beats = lf_schema.normalize_beats(raw, chapter=chapter)
-                if not beats.get("beats"):
-                    raise ValueError("模型没有返回节拍表")
-            except Exception as exc:  # noqa: BLE001 - 单章失败走兜底
+            # v3 的 BEATS_USER_TEMPLATE 带 {outline_brief} 占位符；此前只拼进 stage_context、
+            # 没把 outline_brief 传给 format()，每章必然 KeyError('outline_brief') → 全量兜底。
+            user_prompt = self.prompts.BEATS_USER_TEMPLATE.format(
+                chapter=number,
+                title=chapter.get("title") or "",
+                chapter_profile=json.dumps(profile, ensure_ascii=False)[:5000],
+                stage_context=stage_context(chapters, number)[:1200],
+                outline_brief=(outline_brief or "（全书大纲未提供邻近章节要求）")[:400],
+            )
+            beats: dict[str, Any] = {}
+            last_error = ""
+            for _attempt in range(2):  # 最多重试一次（解析失败 / 空节拍表）
+                try:
+                    raw = self._call(
+                        run,
+                        system=self.prompts.BEATS_SYSTEM,
+                        user=user_prompt,
+                        cap=2600,
+                    )
+                    beats = lf_schema.normalize_beats(raw, chapter=chapter)
+                    if not beats.get("beats"):
+                        raise ValueError("模型没有返回节拍表")
+                    last_error = ""
+                    break
+                except Exception as exc:  # noqa: BLE001 - 单章失败重试一次后走兜底
+                    last_error = str(exc)[:200]
+                    beats = {}
+            if not beats:
                 beats = lf_schema.beats_from_chapter(chapter)
-                beats["error"] = str(exc)[:200]
+                beats["error"] = last_error
                 degraded = True
             if not beats.get("styleHint"):
                 beats["styleHint"] = style_hint

@@ -178,6 +178,9 @@ class Settings(BaseSettings):
     query_llm_max_retries: int = Field(default=0, ge=0, le=3)
     query_llm_json_response_format: bool = True
     query_fallback_cache_seconds: int = Field(default=21600, ge=0, le=604800)
+    # v4.2 检索优化：simple 查询直接走本地词表解析（不调远程 LLM）；auto / llm / lexical
+    query_parse_mode: str = "auto"
+    query_lexical_max_chars: int = Field(default=32, ge=4, le=200)
     multi_search_max_books: int = Field(default=20, ge=1, le=100)
     multi_search_concurrency: int = Field(default=4, ge=1, le=32)
     multi_search_attempts: int = Field(default=2, ge=1, le=3)

@@ -1,7 +1,7 @@
 # 文件全量清单（_TREE.md）
 
 > 本文件由同步引擎自动生成，给外部 AI 一次读全结构。
-> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：308 · 总大小：15.5 MB
+> 仓库：sunxiaohu66322/bizhen-fanben · 文件数：309 · 总大小：15.5 MB
 
 ```text
 
@@ -53,7 +53,7 @@
   app/clients/ollama_client.py                                                 4474 B
   app/clients/rerank_client.py                                                 6596 B
   app/clients/uncensor.py                                                      2903 B
-  app/config.py                                                               13974 B
+  app/config.py                                                               14188 B
   app/db/__init__.py                                                              0 B
   app/db/longform_repo.py                                                     19437 B
   app/db/migrate.py                                                            1123 B
@@ -127,7 +127,7 @@
   app/services/longform/compact.py                                             3503 B
   app/services/longform/export.py                                             26561 B
   app/services/longform/model_log.py                                           4295 B
-  app/services/longform/outline_service.py                                    28936 B
+  app/services/longform/outline_service.py                                    29614 B
   app/services/longform/pipeline.py                                           56602 B
   app/services/longform/pipeline_spec.py                                       7842 B
   app/services/longform/quality.py                                            10672 B
@@ -139,7 +139,7 @@
   app/services/longform_chain.py                                              27214 B
   app/services/model_swap.py                                                   8920 B
   app/services/multi_search.py                                                15225 B
-  app/services/query_parser.py                                                 9360 B
+  app/services/query_parser.py                                                11892 B
   app/services/reference_evaluator.py                                          8211 B
   app/services/request_planner.py                                              2579 B
   app/services/retriever.py                                                   10036 B
@@ -295,6 +295,7 @@
   tests/test_source_locator.py                                                13680 B
   tests/test_supplement_steps.py                                               5490 B
   tests/test_targeted_review.py                                               17571 B
+  tests/test_v42_fixes.py                                                      6078 B
   tests/unit/__init__.py                                                          0 B
   tests/unit/api/test_assemble_api.py                                          3062 B
   tests/unit/api/test_book_upload_api.py                                       9551 B
