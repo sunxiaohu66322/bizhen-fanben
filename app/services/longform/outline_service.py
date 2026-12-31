@@ -500,7 +500,8 @@ class OutlineService:
                         run,
                         system=self.prompts.BEATS_SYSTEM,
                         user=user_prompt,
-                        cap=2600,
+                        # 重试时放宽输出额度：长章（如 12 节拍）2600 token 会被截断成非法 JSON
+                        cap=2600 if _attempt == 0 else 4000,
                     )
                     beats = lf_schema.normalize_beats(raw, chapter=chapter)
                     if not beats.get("beats"):
@@ -522,6 +523,19 @@ class OutlineService:
                          {"schemaVersion": 1, "runId": run_id, "beats": beats})
             results.append({"chapter": number, "beats": beats, "path": saved["path"],
                             "degraded": degraded})
+        # 增量补跑（chapters_filter）时只重写了部分章节：合并进已有 beats.json，
+        # 不能拿过滤后的 results 覆盖整个书（否则其余章节的细纲会从合订文件里消失）。
+        if chapters_filter:
+            existing = load(self.converted_dir, f"run-{run_id}", "beats.json") or {}
+            merged: dict[int, dict[str, Any]] = {}
+            for item in existing.get("chapters") or []:
+                if isinstance(item, dict) and int(item.get("chapter") or 0) > 0:
+                    merged[int(item["chapter"])] = item
+            for item in results:
+                merged[int(item["beats"].get("chapter") or item["chapter"])] = item["beats"]
+            ordered = [merged[key] for key in sorted(merged)]
+        else:
+            ordered = [item["beats"] for item in results]
         bundle = {
             "schemaVersion": 1,
             "bookTitle": book.get("title") or "",
@@ -530,8 +544,8 @@ class OutlineService:
             "model": run.get("model"),
             "promptVersion": run.get("prompt_version"),
             "generatedAt": _now_iso(),
-            "chapterCount": len(results),
-            "chapters": [item["beats"] for item in results],
+            "chapterCount": len(ordered),
+            "chapters": ordered,
         }
         saved = save(self.converted_dir, f"run-{run_id}", "beats.json", bundle)
         return {

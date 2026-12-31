@@ -127,7 +127,7 @@
   app/services/longform/compact.py                                             3503 B
   app/services/longform/export.py                                             26561 B
   app/services/longform/model_log.py                                           4295 B
-  app/services/longform/outline_service.py                                    29614 B
+  app/services/longform/outline_service.py                                    30571 B
   app/services/longform/pipeline.py                                           56602 B
   app/services/longform/pipeline_spec.py                                       7842 B
   app/services/longform/quality.py                                            10672 B
