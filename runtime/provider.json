@@ -1,7 +1,7 @@
 {
-  "mode": "api",
+  "mode": "dual",
   "llm_provider": "api",
-  "adaptive_dual_lane_enabled": false,
-  "updated_at": "2027-01-01T12:08:03.742702+00:00",
+  "adaptive_dual_lane_enabled": true,
+  "updated_at": "2027-01-02T04:32:49.727732+00:00",
   "by": "dashboard"
 }
