@@ -222,7 +222,7 @@
   reports/retrieval-baseline-multi-book-2026-11-13.md                         11238 B
 
 [runtime]
-  runtime/provider.json                                                         160 B
+  runtime/provider.json                                                         156 B
   runtime/uncensor.md                                                           816 B
 
 [scripts]
